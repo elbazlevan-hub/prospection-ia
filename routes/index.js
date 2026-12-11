@@ -1,3 +1,16 @@
+// ==========================================================================
+// FICHIER : routes/index.js
+//
+// À QUOI IL SERT : Le « standard téléphonique » de l'API : il envoie chaque adresse vers le bon fichier de routes.
+//
+// COMMENT ÇA MARCHE :
+//   /api/auth -> auth.routes.js, /api/offers -> offer.routes.js, /api/leads -> lead.routes.js, etc.
+//
+// UTILISÉ PAR : app.js (app.use("/api", router)).
+//
+// MOTS À CONNAÎTRE : Router = un mini groupe de routes ; router.use("/auth", authRoutes) = tout ce qui commence par /auth va dans authRoutes
+// ==========================================================================
+
 import { Router } from "express";
 import authRoutes from "./auth.routes.js";
 import offerRoutes from "./offer.routes.js";

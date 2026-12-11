@@ -1,3 +1,15 @@
+// ==========================================================================
+// FICHIER : controllers/dashboard.controller.js
+//
+// À QUOI IL SERT : Les tableaux de bord : le plan du jour, les statistiques (argent gagné), « À répondre », « Bien démarrer ».
+//
+// COMMENT ÇA MARCHE :
+//   getToday : relances à faire aujourd'hui + nouveaux prospects, sans dépasser la limite par jour.
+//   getStats : compte les statuts, l'argent gagné et le taux de réponse par canal.
+//
+// UTILISÉ PAR : routes/dashboard.routes.js.
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Lead from "../models/lead.model.js";
 import Offer from "../models/offer.model.js";
@@ -6,6 +18,7 @@ import { blockedSetOf, isBlocked } from "../models/blocklist.model.js";
 import { startOfToday, endOfToday, sendLinks } from "../lib/outreach.js";
 import { withLinks } from "./lead.controller.js";
 import { canContact } from "../lib/locking.js";
+import { DAILY_LIMIT } from "../models/offer.model.js";
 
 // ?offerId=... (optionnel) -> filtre sur une offre ; sinon toutes mes offres
 async function scopeOf(req, res) {
@@ -36,7 +49,7 @@ export async function getToday(req, res) {
 
   const offers = await Offer.find({ userId: req.userId });
   const offersById = new Map(offers.map((o) => [String(o._id), o]));
-  const dailyLimit = offer?.dailyLimit || Math.max(60, ...offers.map((o) => o.dailyLimit || 60));
+  const dailyLimit = DAILY_LIMIT; // 60 par jour, pour tout le monde
 
   const sentToday = await Lead.countDocuments({ userId: req.userId, lastContactAt: { $gte: startOfToday() } });
   let remaining = Math.max(dailyLimit - sentToday, 0);

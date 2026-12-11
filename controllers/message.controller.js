@@ -1,3 +1,15 @@
+// ==========================================================================
+// FICHIER : controllers/message.controller.js
+//
+// À QUOI IL SERT : Fait écrire par l'IA le message de prospection de chaque prospect.
+//
+// COMMENT ÇA MARCHE :
+//   generateFor : rassemble les infos (problèmes, avis Google, concurrents) puis appelle writeMessage (lib).
+//   runInParallel : écrit plusieurs messages en même temps, sans dépasser la limite de l'API.
+//
+// UTILISÉ PAR : lead.controller.js (déblocage), routes/offer.routes.js et lead.routes.js (réécrire).
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Offer from "../models/offer.model.js";
 import Lead from "../models/lead.model.js";

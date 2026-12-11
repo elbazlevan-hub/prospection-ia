@@ -1,3 +1,17 @@
+// ==========================================================================
+// FICHIER : controllers/offer.controller.js
+//
+// À QUOI IL SERT : La logique des offres : créer, lister, voir, modifier, supprimer + modèles + suggestion par l'IA + déblocage.
+//
+// COMMENT ÇA MARCHE :
+//   Toujours filtrer avec userId: req.userId : chacun ne voit que SES offres.
+//   createOffer : le userId vient du TOKEN, jamais du body (personne ne peut créer au nom d'un autre).
+//
+// UTILISÉ PAR : routes/offer.routes.js.
+//
+// MOTS À CONNAÎTRE : req.params = les morceaux de l'adresse (:id) ; req.query = ce qui est après le ? ; req.body = les données envoyées
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Offer from "../models/offer.model.js";
 import Lead from "../models/lead.model.js";
@@ -8,6 +22,7 @@ import { unlockLeads, withLinks } from "./lead.controller.js";
 import { canContact } from "../lib/locking.js";
 
 // ID invalide -> 400 (sinon CastError)
+// un id MongoDB a un format précis (24 caractères) : on vérifie avant de chercher
 function checkId(id, res) {
   if (!mongoose.isValidObjectId(id)) {
     res.status(400).json({ message: "Invalid offer id" });
@@ -24,7 +39,10 @@ export async function createOffer(req, res) {
     return res.status(403).json({ message: "The Job pack is only for job searches: choose the “I'm looking for a job” template" });
   }
   // userId vient du TOKEN, jamais du body
+  // ...req.body = on copie tous les champs envoyés (déjà vérifiés par Zod), puis on ajoute userId
+  // Offer.create = enregistrer un nouveau document dans la collection offers
   const offer = await Offer.create({ ...req.body, userId: req.userId });
+  // 201 = « créé avec succès »
   res.status(201).json(offer);
 }
 
@@ -37,6 +55,7 @@ export async function getOffers(req, res) {
   const allowedSort = ["createdAt", "-createdAt", "title", "-title"];
   const sortBy = allowedSort.includes(sort) ? sort : "-createdAt";
 
+  // find = chercher tous les documents qui correspondent au filtre ; sort = trier
   const offers = await Offer.find(filter).sort(sortBy);
   res.status(200).json(offers);
 }
@@ -48,6 +67,7 @@ export async function getOfferById(req, res) {
   const offer = await Offer.findOne({ _id: req.params.id, userId: req.userId });
   if (!offer) return res.status(404).json({ message: "Offer not found" });
 
+  // aggregate = un calcul fait par MongoDB : ici, compter les prospects par statut ($group)
   const stats = await Lead.aggregate([
     { $match: { offerId: offer._id } },
     { $group: { _id: "$status", count: { $sum: 1 } } },
@@ -73,6 +93,7 @@ export async function updateOffer(req, res) {
     return res.status(400).json({ message: "A job search can't become a sales offer (or the opposite): create a new offer" });
   }
 
+  // findOneAndUpdate = trouver ET modifier en une seule fois ; runValidators = revérifier les règles du modèle
   const offer = await Offer.findOneAndUpdate(
     { _id: req.params.id, userId: req.userId }, // l'id ET le propriétaire
     req.body,
@@ -87,10 +108,12 @@ export async function updateOffer(req, res) {
 export async function deleteOffer(req, res) {
   if (!checkId(req.params.id, res)) return;
 
+  // on supprime seulement si l'offre appartient à l'utilisateur (filtre sur userId)
   const offer = await Offer.findOneAndDelete({ _id: req.params.id, userId: req.userId });
   if (!offer) return res.status(404).json({ message: "Offer not found" });
 
   await Lead.deleteMany({ offerId: offer._id });
+  // 204 = « fait, rien à renvoyer »
   res.status(204).send();
 }
 

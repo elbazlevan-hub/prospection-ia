@@ -1,3 +1,19 @@
+// ==========================================================================
+// FICHIER : controllers/search.controller.js
+//
+// À QUOI IL SERT : La recherche Google : trouve les commerces d'une offre, les enregistre, et crée un prospect pour chacun.
+//
+// COMMENT ÇA MARCHE :
+//   1. Pour chaque ville et chaque catégorie : une recherche Google Places.
+//   2. Business.bulkWrite + upsert : crée le commerce s'il n'existe pas, sinon le met à jour.
+//   3. Lead.bulkWrite : un prospect verrouillé par commerce (sauf ceux de la liste « ne plus contacter »).
+//   getOfferLeads : renvoie les prospects d'une offre, triés par score, verrouillés masqués.
+//
+// UTILISÉ PAR : routes/offer.routes.js (/:id/search et /:id/leads).
+//
+// MOTS À CONNAÎTRE : bulkWrite = plein d'écritures en une seule demande ; upsert = update ou insert ; Map = tableau clé -> valeur
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Offer, { citiesOf } from "../models/offer.model.js";
 import { blockedSetOf, isBlocked } from "../models/blocklist.model.js";
@@ -41,14 +57,21 @@ export async function searchBusinesses(req, res) {
     return res.status(403).json({ message: "The Job pack is only for job searches" });
   }
   const trial = user.plan === "free" && user.role !== "admin";
-  if (trial && user.freeSearchUsed) {
-    return res.status(402).json({ message: "Free trial: you already used your free search. Buy a pack to search again." });
+  if (trial) {
+    // on « réserve » la recherche gratuite de façon atomique : 2 demandes en même temps = 1 seule recherche gratuite
+    const claimed = await User.updateOne({ _id: user._id, freeSearchUsed: { $ne: true } }, { $set: { freeSearchUsed: true } });
+    if (claimed.modifiedCount !== 1) {
+      return res.status(402).json({ message: "Free trial: you already used your free search. Buy a pack to search again." });
+    }
   }
+  // la recherche gratuite est rendue si la recherche échoue ou ne trouve rien
+  const releaseTrial = () => (trial ? User.updateOne({ _id: user._id }, { $set: { freeSearchUsed: false } }) : null);
 
   // 1) une recherche Google par ville et par catégorie (ex. "barber London", "nail salon Manchester")
   const cities = trial ? citiesOf(offer).slice(0, 1) : citiesOf(offer);
   const categories = trial ? offer.targetCategories.slice(0, 1) : offer.targetCategories;
   const places = new Map(); // googlePlaceId -> commerce (évite les doublons)
+  try {
   for (const city of cities.length ? cities : [null]) {
     for (const category of categories) {
       // sans ville : on cherche dans tout le pays (ex. "restaurant Israel")
@@ -71,14 +94,16 @@ export async function searchBusinesses(req, res) {
     }
   }
 
+  } catch (err) {
+    await releaseTrial(); // Google en panne : la recherche gratuite n'est pas perdue
+    throw err;
+  }
+
   const list = [...places.values()];
   offer.lastSearchAt = new Date();
   await offer.save();
   // la recherche gratuite n'est "consommée" que si elle a trouvé des commerces
-  if (trial && list.length > 0) {
-    user.freeSearchUsed = true;
-    await user.save();
-  }
+  if (list.length === 0) await releaseTrial();
 
   if (list.length === 0) {
     return res.status(200).json({ found: 0, newBusinesses: 0, newLeads: 0 });
@@ -141,7 +166,7 @@ export async function getOfferLeads(req, res) {
   }
 
   const filter = { offerId: req.params.id, userId: req.userId }; // seulement MES prospects
-  if (req.query.status) filter.status = req.query.status;
+  if (req.query.status) filter.status = String(req.query.status); // toujours du texte (jamais un objet MongoDB)
 
   const offer = await Offer.findOne({ _id: req.params.id, userId: req.userId });
   if (!offer) return res.status(404).json({ message: "Offer not found" });

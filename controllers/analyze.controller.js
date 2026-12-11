@@ -1,3 +1,18 @@
+// ==========================================================================
+// FICHIER : controllers/analyze.controller.js
+//
+// À QUOI IL SERT : L'analyse : visite le site de chaque commerce, trouve ses problèmes et calcule son score.
+//
+// COMMENT ÇA MARCHE :
+//   1. analyzeWebsite (lib) visite les sites, 6 en même temps (runInParallel).
+//   2. Les commerces impossibles à contacter et encore verrouillés sont supprimés.
+//   3. scoreBusiness (lib/scoring.js) calcule le score selon les critères de l'offre.
+//
+// UTILISÉ PAR : routes/offer.routes.js (/:id/analyze).
+//
+// MOTS À CONNAÎTRE : Promise.all = lancer plusieurs tâches en même temps et attendre la fin de toutes
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Offer from "../models/offer.model.js";
 import Business from "../models/business.model.js";

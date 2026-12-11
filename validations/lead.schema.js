@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : validations/lead.schema.js
+//
+// À QUOI IL SERT : Les règles (schémas Zod) des actions sur un prospect : statut, notes, canal d'envoi, réponse collée...
+//
+// UTILISÉ PAR : routes/lead.routes.js via validate(...).
+// ==========================================================================
+
 import { z } from "zod";
 import { LEAD_STATUS, CHANNELS } from "../models/lead.model.js";
 

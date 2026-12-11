@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : controllers/pack.controller.js
+//
+// À QUOI IL SERT : Les packs de crédits : afficher les packs et en acheter un (paiement de démonstration pour l'instant).
+//
+// UTILISÉ PAR : routes/pack.routes.js.
+// ==========================================================================
+
 import User from "../models/user.model.js";
 import Purchase from "../models/purchase.model.js";
 import { PACKS, findPack } from "../lib/packs.js";
@@ -15,18 +23,28 @@ export async function buyPack(req, res) {
   const pack = findPack(req.params.id);
   if (!pack) return res.status(404).json({ message: "Pack not found" });
 
+  // SÉCURITÉ : paiement de démonstration = crédits gratuits. Bloqué en ligne (production),
+  // sauf si ALLOW_DEMO_PAYMENTS=true dans le .env. À remplacer par un vrai paiement (Stripe) avant le lancement.
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_PAYMENTS !== "true") {
+    return res.status(503).json({ message: "Payments are not available yet. Please try again soon." });
+  }
+
   const user = await User.findById(req.userId);
   // la recharge est réservée à ceux qui ont déjà un pack
   if (pack.needsPack && !["paid", "premium"].includes(user.plan)) {
     return res.status(400).json({ message: "The recharge is for users who already bought a pack" });
   }
 
-  if (pack.creditType === "job") user.jobCredits = (user.jobCredits || 0) + pack.credits; // Pack Emploi : crédits à part
-  else user.credits += pack.credits;
-  if (pack.plan === "premium") user.plan = "premium";
-  else if (pack.plan === "paid" && ["free", "job"].includes(user.plan)) user.plan = "paid"; // un Premium ne redescend pas en Standard
-  else if (pack.plan === "job" && user.plan === "free") user.plan = "job"; // seulement la recherche d'emploi
-  await user.save();
+  let plan = user.plan;
+  if (pack.plan === "premium") plan = "premium";
+  else if (pack.plan === "paid" && ["free", "job"].includes(user.plan)) plan = "paid"; // un Premium ne redescend pas en Standard
+  else if (pack.plan === "job" && user.plan === "free") plan = "job"; // seulement la recherche d'emploi
+  // crédits ajoutés de façon atomique ($inc) : jamais de crédits perdus si 2 demandes arrivent en même temps
+  const field = pack.creditType === "job" ? "jobCredits" : "credits"; // Pack Emploi : crédits à part
+  const updated = await User.findByIdAndUpdate(user._id, { $inc: { [field]: pack.credits }, $set: { plan } }, { returnDocument: "after" });
+  user.plan = updated.plan;
+  user.credits = updated.credits;
+  user.jobCredits = updated.jobCredits;
 
   const purchase = await Purchase.create({
     userId: user._id,

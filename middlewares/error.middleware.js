@@ -1,3 +1,19 @@
+// ==========================================================================
+// FICHIER : middlewares/error.middleware.js
+//
+// À QUOI IL SERT : La gestion centrale des erreurs : toutes les erreurs du serveur arrivent ici.
+//
+// COMMENT ÇA MARCHE :
+//   notFound : aucune route ne correspond -> 404.
+//   errorHandler a 4 paramètres (err, req, res, next) : c'est comme ça qu'Express sait que c'est le middleware d'erreurs.
+//   Il choisit le bon code : 400 (données fausses), 409 (existe déjà), 500 (erreur serveur).
+//   On n'envoie jamais le détail technique (stack trace) au client : seulement un message simple.
+//
+// UTILISÉ PAR : app.js (en dernier, après toutes les routes).
+//
+// MOTS À CONNAÎTRE : Express 5 envoie tout seul ici les erreurs des fonctions async
+// ==========================================================================
+
 import { ZodError } from "zod";
 
 export function notFound(req, res) {

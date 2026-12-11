@@ -1,3 +1,17 @@
+// ==========================================================================
+// FICHIER : models/lead.model.js
+//
+// À QUOI IL SERT : La forme d'un prospect (collection « leads ») : le lien entre UNE offre et UN commerce.
+//
+// COMMENT ÇA MARCHE :
+//   Le lead garde ce qui est propre à cette offre : score, message IA, statut, relances, réponses.
+//   Index unique { offerId, businessId } : un commerce n'apparaît qu'une fois par offre (pas de doublon).
+//
+// UTILISÉ PAR : Presque tous les controllers.
+//
+// MOTS À CONNAÎTRE : index = accélère les recherches ; index unique = interdit les doublons
+// ==========================================================================
+
 import mongoose from "mongoose";
 
 export const LEAD_STATUS = ["toContact", "contacted", "interested", "client", "rejected"];

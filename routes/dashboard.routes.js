@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : routes/dashboard.routes.js
+//
+// À QUOI IL SERT : Les adresses des tableaux de bord : le plan du jour, les statistiques, « À répondre », les étapes « Bien démarrer ».
+//
+// UTILISÉ PAR : routes/index.js (/api/dashboard).
+// ==========================================================================
+
 import { Router } from "express";
 import { auth } from "../middlewares/auth.middleware.js";
 import { getToday, getStats, getInbox, getOnboarding } from "../controllers/dashboard.controller.js";

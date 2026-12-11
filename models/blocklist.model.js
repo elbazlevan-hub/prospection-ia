@@ -1,3 +1,16 @@
+// ==========================================================================
+// FICHIER : models/blocklist.model.js
+//
+// À QUOI IL SERT : La liste « ne plus contacter » (collection « blocklists ») : les commerces qui ont dit stop.
+//
+// COMMENT ÇA MARCHE :
+//   blockedSetOf(userId) charge la liste dans un Set pour vérifier très vite si un commerce est bloqué.
+//
+// UTILISÉ PAR : search.controller.js, lead.controller.js, blocklist.controller.js.
+//
+// MOTS À CONNAÎTRE : Set = une liste sans doublon, très rapide pour demander « est-ce que X est dedans ? »
+// ==========================================================================
+
 import mongoose from "mongoose";
 
 // commerces à ne plus JAMAIS contacter (ils ont dit "stop" ou "non merci")

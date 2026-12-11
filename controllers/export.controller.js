@@ -1,3 +1,13 @@
+// ==========================================================================
+// FICHIER : controllers/export.controller.js
+//
+// À QUOI IL SERT : Crée un fichier CSV (qui s'ouvre dans Excel) avec les prospects d'une offre.
+//
+// UTILISÉ PAR : routes/offer.routes.js (/:id/export).
+//
+// MOTS À CONNAÎTRE : CSV = un tableau en texte, colonnes séparées par des virgules
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Offer, { citiesOf } from "../models/offer.model.js";
 import Lead from "../models/lead.model.js";
@@ -5,7 +15,11 @@ import { mobileOnly, landlineOf } from "../lib/phone.js";
 
 // une cellule CSV : on entoure de guillemets si besoin
 function cell(value) {
-  const text = value === undefined || value === null ? "" : String(value);
+  let text = value === undefined || value === null ? "" : String(value);
+  // SÉCURITÉ : un texte qui commence par = + - @ serait lu comme une FORMULE par Excel
+  // (ex. un commerce nommé "=HYPERLINK(...)") : on ajoute une apostrophe pour qu'il reste du texte
+  // (un numéro de téléphone comme +972 54... reste tel quel : il ne contient aucune formule)
+  if (/^[=+\-@\t\r]/.test(text) && !/^\+[\d\s().-]+$/.test(text)) text = "'" + text;
   return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

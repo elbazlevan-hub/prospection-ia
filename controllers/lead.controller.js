@@ -1,13 +1,29 @@
+// ==========================================================================
+// FICHIER : controllers/lead.controller.js
+//
+// À QUOI IL SERT : La logique d'un prospect : le voir, changer son statut, noter un envoi, débloquer, bloquer, réponse IA, recherche.
+//
+// COMMENT ÇA MARCHE :
+//   findMyLead : récupère un prospect SEULEMENT s'il appartient à l'utilisateur connecté.
+//   unlockLeads : dépense des crédits et fait écrire les messages par l'IA.
+//   contactLead : « J'ai envoyé le message » -> statut contacté + date de la prochaine relance.
+//   replyToLead (Premium) : l'IA comprend la réponse du commerce et écrit la réponse à envoyer.
+//   searchLeads : la barre de recherche (un seul résultat si le même commerce a 2 fiches Google).
+//
+// UTILISÉ PAR : routes/lead.routes.js.
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Lead from "../models/lead.model.js";
 import Business from "../models/business.model.js";
 import Offer from "../models/offer.model.js";
-import User, { senderNameOf, isPremium, isJobOffer, creditsFor, spendCredits } from "../models/user.model.js";
+import User, { senderNameOf, isPremium, creditsFor, takeCredits, giveBackCredits } from "../models/user.model.js";
 import { analyzeReply } from "../lib/replyAssistant.js";
 import Blocklist, { blockedSetOf, isBlocked } from "../models/blocklist.model.js";
 import { sendLinks, followUpMessage, nextFollowUp, startOfToday, MAX_FOLLOW_UPS } from "../lib/outreach.js";
 import { isLocked, publicLead, canContact } from "../lib/locking.js";
 import { generateFor, runInParallel } from "./message.controller.js";
+import { DAILY_LIMIT } from "../models/offer.model.js"; // 60 messages par jour maximum
 
 function checkId(id, res) {
   if (!mongoose.isValidObjectId(id)) {
@@ -79,20 +95,28 @@ export function withLinks(lead, offer, senderName) {
 export async function unlockLeads(leads, offer, user, writeMessages = true) {
   const toUnlock = leads.filter((l) => isLocked(l) && canContact(l.businessId, offer)); // jamais de crédit pour un commerce injoignable
   const free = user.role === "admin";
-  const count = free ? toUnlock.length : Math.min(toUnlock.length, creditsFor(user, offer));
-  const chosen = toUnlock.slice(0, count);
-  if (chosen.length === 0) return { unlocked: [], credits: user.credits, messageErrors: 0 };
+  const wanted = free ? toUnlock.length : Math.min(toUnlock.length, creditsFor(user, offer));
+  if (wanted === 0) return { unlocked: [], credits: user.credits, messageErrors: 0 };
 
+  // 1) on retire les crédits d'un coup, de façon atomique (impossible de les dépenser 2 fois)
+  const taken = free ? wanted : await takeCredits(user, offer, wanted);
+  if (taken === 0) return { unlocked: [], credits: user.credits, messageErrors: 0 };
+
+  // 2) chaque prospect n'est débloqué que s'il est encore verrouillé (pas déjà débloqué par une autre demande)
   const now = new Date();
-  for (const lead of chosen) {
-    lead.unlocked = true;
-    lead.unlockedAt = now;
-    await lead.save();
+  const chosen = [];
+  for (const lead of toUnlock) {
+    if (chosen.length >= taken) break;
+    const result = await Lead.updateOne({ _id: lead._id, unlocked: false }, { $set: { unlocked: true, unlockedAt: now } });
+    if (result.modifiedCount === 1) {
+      lead.unlocked = true;
+      lead.unlockedAt = now;
+      chosen.push(lead);
+    }
   }
-  if (!free) {
-    spendCredits(user, offer, chosen.length); // Pack Emploi : seulement pour une offre emploi
-    await user.save();
-  }
+  // 3) crédits retirés en trop (prospects déjà débloqués entre-temps) : on les rend
+  if (!free && taken > chosen.length) await giveBackCredits(user, offer, taken - chosen.length);
+  if (chosen.length === 0) return { unlocked: [], credits: user.credits, messageErrors: 0 };
 
   // le message AIDY est inclus dans le déblocage
   let messageErrors = 0;
@@ -134,10 +158,13 @@ export async function unlockLead(req, res) {
   });
 }
 
-// un crédit rendu retourne d'où il vient : crédits emploi pour une offre emploi, sinon crédits normaux
-function refundCredit(user, offer) {
-  if (isJobOffer(offer)) user.jobCredits = (user.jobCredits || 0) + 1;
-  else user.credits += 1;
+// rend 1 crédit pour ce prospect, une seule fois (atomique : 2 demandes en même temps ne remboursent pas 2 fois)
+async function refundOnce(lead, user, offer, now = new Date()) {
+  const claimed = await Lead.updateOne({ _id: lead._id, refundedAt: { $exists: false } }, { $set: { refundedAt: now } });
+  if (claimed.modifiedCount !== 1) return false;
+  lead.refundedAt = now;
+  await giveBackCredits(user, offer, 1);
+  return true;
 }
 
 // GET /api/leads/:id  -> un prospect avec son commerce, son message et les liens d'envoi
@@ -151,9 +178,7 @@ export async function getLead(req, res) {
   if (!isLocked(lead) && lead.status === "toContact" && !canContact(lead.businessId, offer)) {
     lead.status = "rejected";
     if (lead.unlockedAt && !lead.refundedAt && user.role !== "admin") {
-      lead.refundedAt = new Date();
-      refundCredit(user, offer);
-      await user.save();
+      await refundOnce(lead, user, offer);
     }
     await lead.save();
     return res.status(200).json({ ...withLinks(lead, offer, senderNameOf(user)), unreachable: true });
@@ -226,7 +251,7 @@ export async function updateLead(req, res) {
 // POST /api/leads/:id/contact  { channel: "whatsapp" | "email" | "instagram" | "phone" | "other" }
 // à appeler après avoir envoyé le message (ou la relance) : le prospect passe en "contacté"
 // et la prochaine relance est programmée (J+3, puis J+7)
-// ?force=true pour dépasser la limite du jour
+// limite fixe : 60 commerces contactés par jour, pour tout le monde (protège les numéros WhatsApp des utilisateurs)
 export async function contactLead(req, res) {
   const lead = await findMyLead(req, res);
   if (!lead) return;
@@ -244,12 +269,12 @@ export async function contactLead(req, res) {
     return res.status(403).json({ message: "This business is in your blocklist: it must not be contacted" });
   }
 
-  // limite par jour (WhatsApp / emails bloqués si on envoie trop)
+  // limite par jour : 60 messages maximum, impossible à dépasser (WhatsApp bloque les numéros qui envoient trop)
   const offer = await Offer.findById(lead.offerId);
-  const dailyLimit = offer?.dailyLimit || 60;
+  const dailyLimit = DAILY_LIMIT;
   const sentToday = await Lead.countDocuments({ userId: req.userId, lastContactAt: { $gte: startOfToday() } });
-  if (sentToday >= dailyLimit && req.query.force !== "true") {
-    return res.status(429).json({ message: `Daily limit reached (${dailyLimit} contacts today). Try again tomorrow or use ?force=true` });
+  if (sentToday >= dailyLimit) {
+    return res.status(429).json({ message: `Daily limit reached (${dailyLimit} contacts today). Try again tomorrow.` });
   }
 
   const now = new Date();
@@ -389,7 +414,7 @@ export async function replySent(req, res) {
 //  - il n'a jamais répondu (ni à moi, ni à un autre utilisateur) : une réponse prouve que le numéro marche
 //  - maximum 3 crédits rendus par mois et par compte (anti-triche)
 export const MAX_REFUNDS_PER_MONTH = 3;
-const PHONE_REPORTS_TO_CONFIRM = 2; // 2 utilisateurs différents = numéro faux pour tout le monde
+const PHONE_REPORTS_TO_CONFIRM = 3; // 3 utilisateurs PAYANTS différents = numéro faux pour tout le monde (anti-sabotage avec de faux comptes)
 
 export async function reportBadPhone(req, res) {
   const lead = await findMyLead(req, res);
@@ -401,13 +426,21 @@ export async function reportBadPhone(req, res) {
 
   const [offer, user] = await Promise.all([Offer.findById(lead.offerId), User.findById(req.userId)]);
   const now = new Date();
+  // un seul signalement par prospect, même si on clique plusieurs fois en même temps (atomique)
+  const claimed = await Lead.updateOne({ _id: lead._id, badPhoneAt: { $exists: false } }, { $set: { badPhoneAt: now } });
+  if (claimed.modifiedCount !== 1) return res.status(400).json({ message: "Already reported" });
 
-  // signalement partagé : au 2e utilisateur, le numéro n'est plus proposé à personne
+  // signalement partagé : au 3e utilisateur payant, le numéro n'est plus proposé à personne
   if (!business.phoneReports.some((r) => String(r.userId) === String(req.userId))) {
     business.phoneReports.push({ userId: req.userId, phone, at: now });
   }
-  const reporters = new Set(business.phoneReports.filter((r) => r.phone === phone).map((r) => String(r.userId)));
-  if (reporters.size >= PHONE_REPORTS_TO_CONFIRM) {
+  // seuls les comptes payants comptent : impossible de saboter un numéro avec des comptes gratuits
+  const reporterIds = [...new Set(business.phoneReports.filter((r) => r.phone === phone).map((r) => String(r.userId)))];
+  const paidReporters = await User.countDocuments({
+    _id: { $in: reporterIds },
+    $or: [{ plan: { $in: ["paid", "premium", "job"] } }, { role: "admin" }],
+  });
+  if (paidReporters >= PHONE_REPORTS_TO_CONFIRM) {
     if (!business.badPhones.includes(phone)) business.badPhones.push(phone);
     if (business.phone === phone) business.phone = undefined;
     if (business.landline === phone) business.landline = undefined;
@@ -434,11 +467,7 @@ export async function reportBadPhone(req, res) {
   else if (refundsThisMonth >= MAX_REFUNDS_PER_MONTH) reason = "limit";
 
   lead.badPhoneAt = now;
-  if (!reason) {
-    lead.refundedAt = now;
-    refundCredit(user, offer);
-    await user.save();
-  }
+  if (!reason && !(await refundOnce(lead, user, offer, now))) reason = "alreadyRefunded";
   // plus aucun moyen de le contacter : il sort de la liste « à contacter »
   if (!hasOtherContact && ["toContact", "contacted"].includes(lead.status)) lead.status = "rejected";
   await lead.save();

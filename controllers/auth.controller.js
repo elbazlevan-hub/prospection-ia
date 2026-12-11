@@ -1,3 +1,19 @@
+// ==========================================================================
+// FICHIER : controllers/auth.controller.js
+//
+// À QUOI IL SERT : La logique de connexion : inscription, connexion, déconnexion, « qui suis-je », mot de passe oublié.
+//
+// COMMENT ÇA MARCHE :
+//   register : vérifie que l'email n'existe pas, chiffre le mot de passe (bcrypt.hash), crée l'utilisateur, le connecte.
+//   login : cherche l'email, compare le mot de passe (bcrypt.compare), puis crée le token.
+//   sendToken : crée le JWT (valable 1 jour) et le met dans un cookie httpOnly.
+//   me : renvoie l'utilisateur connecté (React l'appelle au démarrage).
+//
+// UTILISÉ PAR : routes/auth.routes.js.
+//
+// MOTS À CONNAÎTRE : bcrypt = transforme le mot de passe en empreinte impossible à inverser ; httpOnly = le JavaScript du navigateur ne peut pas lire le cookie
+// ==========================================================================
+
 import crypto from "node:crypto";
 import bcrypt from "bcrypt";
 import { sendMail } from "../lib/mailer.js";
@@ -10,6 +26,8 @@ const ONE_DAY = 24 * 60 * 60 * 1000;
 // options du cookie : httpOnly = le JavaScript du navigateur ne peut pas lire le token
 // en ligne, si l'app et l'API sont sur 2 domaines différents : COOKIE_SAMESITE=none (https obligatoire)
 const isProd = process.env.NODE_ENV === "production";
+// sameSite "lax" : protège contre les attaques CSRF (un autre site qui envoie des demandes à ta place)
+// secure : en production, le cookie part seulement en HTTPS
 const cookieOptions = {
   httpOnly: true,
   sameSite: process.env.COOKIE_SAMESITE || "lax",
@@ -18,7 +36,9 @@ const cookieOptions = {
 };
 
 function sendToken(res, user, status, extra = {}) {
-  const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1d", algorithm: "HS256" });
+  // jwt.sign crée le token : il contient seulement l'id de l'utilisateur, signé avec le secret du .env
+  const token = jwt.sign({ userId: user._id, tv: user.tokenVersion ?? 0 }, process.env.JWT_SECRET, { expiresIn: "1d", algorithm: "HS256" });
+  // le token est rangé dans un cookie : le navigateur le renverra tout seul à chaque requête
   res.cookie("token", token, cookieOptions);
   res.status(status).json({ user, ...extra }); // toJSON enlève passwordHash
 }
@@ -37,6 +57,7 @@ async function canGetFreeTrial(emailKey, trialIpHash) {
 export async function register(req, res) {
   const { name, email, password, language, country } = req.body;
 
+  // await = on attend la réponse de MongoDB avant de continuer
   const exists = await User.findOne({ email: email.toLowerCase() });
   if (exists) {
     return res.status(409).json({ message: "Email already exists" });
@@ -46,6 +67,7 @@ export async function register(req, res) {
   const trialIpHash = ipHashOf(req);
   const trialGiven = await canGetFreeTrial(emailKey, trialIpHash);
 
+  // on ne garde JAMAIS le vrai mot de passe : seulement son empreinte (hash)
   const passwordHash = await bcrypt.hash(password, 10); // 10 salt rounds
   const user = await User.create({
     name, email, passwordHash, language, country,
@@ -63,6 +85,7 @@ export async function login(req, res) {
 
   const user = await User.findOne({ email: email.toLowerCase() });
   // même message si email ou mot de passe faux (on ne dit pas lequel)
+  // bcrypt.compare : compare le mot de passe tapé avec l'empreinte enregistrée (vrai ou faux)
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     return res.status(401).json({ message: "Invalid email or password" });
   }
@@ -119,6 +142,7 @@ export async function resetPassword(req, res) {
   user.passwordHash = await bcrypt.hash(req.body.password, 10);
   user.resetTokenHash = undefined;
   user.resetTokenExpires = undefined;
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1; // tous les anciens tokens (autres appareils, token volé) ne marchent plus
   await user.save();
   sendToken(res, user, 200); // connecté directement avec le nouveau mot de passe
 }

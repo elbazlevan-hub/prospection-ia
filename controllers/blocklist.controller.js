@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : controllers/blocklist.controller.js
+//
+// À QUOI IL SERT : Lire la liste « ne plus contacter » et en retirer un commerce.
+//
+// UTILISÉ PAR : routes/blocklist.routes.js.
+// ==========================================================================
+
 import mongoose from "mongoose";
 import Blocklist from "../models/blocklist.model.js";
 

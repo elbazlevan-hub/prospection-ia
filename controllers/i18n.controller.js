@@ -1,4 +1,15 @@
+// ==========================================================================
+// FICHIER : controllers/i18n.controller.js
+//
+// À QUOI IL SERT : Renvoie l'app traduite dans une langue : depuis la base si elle existe, sinon l'IA traduit ce qui a changé.
+//
+// UTILISÉ PAR : routes/i18n.routes.js et scripts/pretranslate.js.
+// ==========================================================================
+
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import Translation from "../models/translation.model.js";
 import { translateDict } from "../lib/translator.js";
 
@@ -16,6 +27,18 @@ export function languageName(code) {
   }
 }
 
+// SÉCURITÉ : le serveur ne traduit JAMAIS des textes envoyés par le navigateur
+// (sinon un utilisateur pourrait faire écrire de fausses traductions vues par tout le monde,
+// ou faire exploser la facture de l'IA). Les vrais textes anglais sont lus sur le serveur :
+// le fichier client/src/i18n/en.js (ou le chemin EN_SOURCE_FILE du .env).
+let trustedSource; // gardé en mémoire après la 1re lecture
+async function loadTrustedSource() {
+  if (trustedSource !== undefined) return trustedSource;
+  const file = path.resolve(process.env.EN_SOURCE_FILE || "../client/src/i18n/en.js");
+  trustedSource = fs.existsSync(file) ? (await import(pathToFileURL(file).href)).default : null;
+  return trustedSource;
+}
+
 // POST /api/i18n/:lang  { source: { ...textes anglais de l'app } }
 // renvoie l'app traduite dans cette langue (traduite par l'IA la 1re fois, puis gardée en base)
 export async function getTranslation(req, res) {
@@ -27,8 +50,18 @@ export async function getTranslation(req, res) {
   const raw = JSON.stringify(source || "");
   if (!source || typeof source !== "object" || raw.length > MAX_SOURCE) return res.status(400).json({ message: "Invalid source texts" });
 
-  const { dict, created } = await translationFor(lang, name, source);
-  res.status(created ? 201 : 200).json({ lang, hash: hashOfSource(source), dict });
+  // 1) traduction déjà prête pour exactement ces textes : on la renvoie (lecture seule, sans IA)
+  const cached = await Translation.findOne({ lang, hash: hashOfSource(source) });
+  if (cached) return res.status(200).json({ lang, hash: cached.hash, dict: cached.dict });
+
+  // 2) sinon, on traduit les VRAIS textes du serveur, jamais ceux envoyés par le navigateur
+  const trusted = await loadTrustedSource();
+  if (!trusted) {
+    // serveur sans les textes anglais (ex. en ligne) : lancer scripts/pretranslate.js après chaque mise à jour
+    return res.status(404).json({ message: "This language is not available yet" });
+  }
+  const { dict, created } = await translationFor(lang, name, trusted);
+  res.status(created ? 201 : 200).json({ lang, hash: hashOfSource(trusted), dict });
 }
 
 // la traduction d'une langue pour ces textes anglais : en base si elle existe,

@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : controllers/profile.controller.js
+//
+// À QUOI IL SERT : Lire et enregistrer la fiche infos du vendeur (signature, prix, délais, liens).
+//
+// UTILISÉ PAR : routes/profile.routes.js.
+// ==========================================================================
+
 import User from "../models/user.model.js";
 
 // GET /api/profile  -> ma fiche infos (prix, délais, liens...)

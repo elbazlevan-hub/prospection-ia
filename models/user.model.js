@@ -1,5 +1,22 @@
+// ==========================================================================
+// FICHIER : models/user.model.js
+//
+// À QUOI IL SERT : La forme d'un utilisateur dans MongoDB (collection « users ») + des petites fonctions sur les crédits.
+//
+// COMMENT ÇA MARCHE :
+//   Champs importants : email (unique), passwordHash (jamais le vrai mot de passe), role (user/admin),
+//   plan (free/job/paid/premium), credits, jobCredits, sellerProfile (fiche infos).
+//   toJSON : avant d'envoyer un utilisateur au client, on supprime passwordHash et les champs secrets.
+//   creditsFor / spendCredits : combien de crédits il peut utiliser pour une offre, et les dépenser.
+//
+// UTILISÉ PAR : auth.controller.js, et presque tous les controllers (User.findById(req.userId)).
+//
+// MOTS À CONNAÎTRE : Schema = la forme des documents ; model = l'objet pour lire/écrire dans la collection ; timestamps = createdAt + updatedAt
+// ==========================================================================
+
 import mongoose from "mongoose";
 
+// un Schema décrit chaque champ : son type, s'il est obligatoire (required), sa valeur par défaut (default)...
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -13,6 +30,7 @@ const userSchema = new mongoose.Schema(
     // crédits du Pack Emploi : utilisables SEULEMENT pour une recherche d'emploi (jamais pour vendre)
     jobCredits: { type: Number, min: 0, default: 0 },
     credits: { type: Number, min: 0, default: 5 },              // prospects qu'il peut encore débloquer (5 offerts)
+    tokenVersion: { type: Number, default: 0 }, // +1 à chaque nouveau mot de passe : déconnecte tous les appareils
     freeSearchUsed: { type: Boolean, default: false },           // essai gratuit : 1 seule recherche
     // anti-abus : un essai gratuit par boîte mail et 2 max par connexion internet (voir lib/antiAbuse.js)
     trialGiven: { type: Boolean, default: true },                // false = compte créé sans les 5 crédits offerts
@@ -46,6 +64,7 @@ userSchema.set("toJSON", {
     delete ret.emailKey;
     delete ret.resetTokenHash;
     delete ret.resetTokenExpires;
+    delete ret.tokenVersion;
     return ret;
   },
 });
@@ -76,6 +95,48 @@ export function spendCredits(user, offer, n) {
   user.credits -= left;
 }
 
+// SÉCURITÉ : retirer et rendre des crédits se fait en UNE seule opération MongoDB ($inc avec condition).
+// Comme ça, 20 demandes envoyées en même temps ne peuvent pas dépenser 20 fois le même crédit.
+
+// retire jusqu'à n crédits pour cette offre (emploi : les crédits emploi d'abord) ; renvoie le nombre vraiment retiré
+export async function takeCredits(user, offer, n) {
+  if (user.role === "admin") return n;
+  const UserModel = mongoose.model("User");
+  for (let tries = 0; tries < 5; tries++) {
+    const fresh = await UserModel.findById(user._id).select("credits jobCredits").lean();
+    const job = isJobOffer(offer) ? Math.max(fresh?.jobCredits || 0, 0) : 0;
+    const normal = Math.max(fresh?.credits || 0, 0);
+    const take = Math.min(n, job + normal);
+    if (take <= 0) return 0;
+    const fromJob = Math.min(take, job);
+    const fromNormal = take - fromJob;
+    const updated = await UserModel.findOneAndUpdate(
+      { _id: user._id, credits: { $gte: fromNormal }, ...(fromJob > 0 && { jobCredits: { $gte: fromJob } }) },
+      { $inc: { credits: -fromNormal, jobCredits: -fromJob } },
+      { returnDocument: "after" }
+    );
+    if (updated) {
+      user.credits = updated.credits; // on met à jour l'objet en mémoire (sans le réenregistrer)
+      user.jobCredits = updated.jobCredits;
+      return take;
+    }
+    // quelqu'un a dépensé des crédits juste avant : on relit et on réessaie
+  }
+  return 0;
+}
+
+// rend n crédits là d'où ils viennent (crédits emploi pour une offre emploi, sinon crédits normaux)
+export async function giveBackCredits(user, offer, n = 1) {
+  if (user.role === "admin" || n <= 0) return;
+  const field = isJobOffer(offer) ? "jobCredits" : "credits";
+  const updated = await mongoose.model("User").findByIdAndUpdate(user._id, { $inc: { [field]: n } }, { returnDocument: "after" });
+  if (updated) {
+    user.credits = updated.credits;
+    user.jobCredits = updated.jobCredits;
+  }
+}
+
 export const isPremium = (user) => user?.plan === "premium" || user?.role === "admin";
 
+// le model "User" lit et écrit dans la collection « users » (Mongoose met au pluriel et en minuscules)
 export default mongoose.model("User", userSchema);

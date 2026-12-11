@@ -1,6 +1,23 @@
+// ==========================================================================
+// FICHIER : models/offer.model.js
+//
+// À QUOI IL SERT : La forme d'une offre dans MongoDB (collection « offers ») : ce que l'utilisateur vend et à qui.
+//
+// COMMENT ÇA MARCHE :
+//   userId relie l'offre à son propriétaire (ref: "User").
+//   citiesOf(offer) renvoie les villes de l'offre (vide = tout le pays).
+//
+// UTILISÉ PAR : offer.controller.js, search.controller.js, analyze.controller.js, lead.controller.js...
+//
+// MOTS À CONNAÎTRE : ObjectId + ref = lien vers un document d'une autre collection
+// ==========================================================================
+
 import mongoose from "mongoose";
 
 import { CRITERIA } from "../lib/scoring.js";
+
+// limite fixe : 60 commerces contactés par jour maximum, pour tous les utilisateurs
+export const DAILY_LIMIT = 60;
 
 // ce que l'utilisateur vend aux commerces + qui il veut cibler
 export { CRITERIA };
@@ -31,7 +48,7 @@ const offerSchema = new mongoose.Schema(
     price: { type: Number, min: 0, default: 0 },                        // prix du service (paiement unique)
     priceOnQuote: { type: Boolean, default: false },                    // prix "sur devis" (pas de prix fixe)
     currency: { type: String, enum: CURRENCIES, default: "USD" },
-    dailyLimit: { type: Number, min: 1, max: 200, default: 60 },        // commerces contactés max par jour (1 message chacun)
+    dailyLimit: { type: Number, default: 60 },        // ancien champ : la limite est maintenant fixe (DAILY_LIMIT)
     includeLandlines: { type: Boolean, default: false },                // montrer aussi les numéros fixes (pour appeler)
     lastSearchAt: Date, // dernière recherche Google (limite : 1 par minute)
   },

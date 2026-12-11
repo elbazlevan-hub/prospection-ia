@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : validations/profile.schema.js
+//
+// À QUOI IL SERT : Les règles (schéma Zod) de la fiche infos du vendeur.
+//
+// UTILISÉ PAR : routes/profile.routes.js via validate(...).
+// ==========================================================================
+
 import { z } from "zod";
 
 const text = (max) => z.string().trim().max(max).optional();

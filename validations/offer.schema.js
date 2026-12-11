@@ -1,3 +1,11 @@
+// ==========================================================================
+// FICHIER : validations/offer.schema.js
+//
+// À QUOI IL SERT : Les règles (schémas Zod) d'une offre : titre, pays, catégories, villes, prix, critères...
+//
+// UTILISÉ PAR : routes/offer.routes.js via validate(...).
+// ==========================================================================
+
 import { z } from "zod";
 import { CRITERIA, CURRENCIES } from "../models/offer.model.js";
 
@@ -22,7 +30,6 @@ export const offerSchema = z
     price: z.number().min(0, "price must be positive").max(1_000_000).default(0),
     priceOnQuote: z.boolean().default(false),
     currency: z.enum(CURRENCIES).default("USD"),
-    dailyLimit: z.number().int().min(1).max(200, "max 200 contacts per day").default(60),
     includeLandlines: z.boolean().default(false),
   })
   // une recherche = (villes x catégories) : on limite pour protéger le quota Google

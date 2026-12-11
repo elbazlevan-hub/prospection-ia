@@ -1,3 +1,17 @@
+// ==========================================================================
+// FICHIER : validations/auth.schema.js
+//
+// À QUOI IL SERT : Les règles (schémas Zod) des formulaires de connexion : email valide, mot de passe solide, etc.
+//
+// COMMENT ÇA MARCHE :
+//   Mot de passe : 8 caractères minimum, au moins un chiffre et un caractère spécial.
+//   Les emails jetables (boîtes temporaires) sont refusés à l'inscription.
+//
+// UTILISÉ PAR : routes/auth.routes.js via validate(...).
+//
+// MOTS À CONNAÎTRE : Zod = librairie qui vérifie la forme des données ; z.object({...}) = un objet avec ces champs
+// ==========================================================================
+
 import { z } from "zod";
 import { isDisposableEmail } from "../lib/antiAbuse.js";
 

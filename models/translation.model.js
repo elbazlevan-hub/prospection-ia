@@ -1,3 +1,13 @@
+// ==========================================================================
+// FICHIER : models/translation.model.js
+//
+// À QUOI IL SERT : Les traductions de l'app faites par l'IA (collection « translations »), gardées pour ne pas retraduire.
+//
+// UTILISÉ PAR : i18n.controller.js.
+//
+// MOTS À CONNAÎTRE : hash = empreinte des textes : si les textes changent, l'empreinte change
+// ==========================================================================
+
 import mongoose from "mongoose";
 
 // traduction de l'interface dans une langue (faite une fois par l'IA, puis gardée)

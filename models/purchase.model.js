@@ -1,3 +1,14 @@
+// ==========================================================================
+// FICHIER : models/purchase.model.js
+//
+// À QUOI IL SERT : La forme d'un achat de pack (collection « purchases ») : l'historique des paiements.
+//
+// COMMENT ÇA MARCHE :
+//   demo: true = paiement de démonstration (pas encore de vrai paiement).
+//
+// UTILISÉ PAR : pack.controller.js.
+// ==========================================================================
+
 import mongoose from "mongoose";
 
 // un achat de pack (historique des paiements)

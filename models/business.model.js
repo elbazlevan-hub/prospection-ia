@@ -1,3 +1,17 @@
+// ==========================================================================
+// FICHIER : models/business.model.js
+//
+// À QUOI IL SERT : La forme d'un commerce trouvé sur Google (collection « businesses »).
+//
+// COMMENT ÇA MARCHE :
+//   Un commerce est enregistré UNE seule fois (googlePlaceId unique) et partagé entre toutes les offres.
+//   analysis = le résultat de la visite de son site (a un site ? adapté au mobile ? réservation en ligne ?).
+//
+// UTILISÉ PAR : search.controller.js (création), analyze.controller.js (analyse), et les leads via populate.
+//
+// MOTS À CONNAÎTRE : unique = MongoDB refuse deux documents avec la même valeur
+// ==========================================================================
+
 import mongoose from "mongoose";
 
 // un commerce trouvé sur Google Places (partagé entre toutes les offres)
