@@ -14,14 +14,19 @@
 // MOTS À CONNAÎTRE : Schema = la forme des documents ; model = l'objet pour lire/écrire dans la collection ; timestamps = createdAt + updatedAt
 // ==========================================================================
 
+// mongoose = la librairie qui parle à MongoDB
 import mongoose from "mongoose";
 
 // un Schema décrit chaque champ : son type, s'il est obligatoire (required), sa valeur par défaut (default)...
 const userSchema = new mongoose.Schema(
   {
+    // le nom : texte obligatoire, sans espaces au début et à la fin
     name: { type: String, required: true, trim: true },
+    // l'email : obligatoire, unique (jamais 2 comptes avec le même email), toujours en minuscules
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // l'empreinte du mot de passe (jamais le vrai mot de passe)
     passwordHash: { type: String, required: true },
+    // enum = seulement "user" ou "admin" ; "user" par défaut
     role: { type: String, enum: ["user", "admin"], default: "user" },
     language: { type: String, default: "en", lowercase: true },  // langue de l'interface
     country: { type: String, uppercase: true },                  // code ISO : US, FR, GB...
@@ -29,6 +34,7 @@ const userSchema = new mongoose.Schema(
     plan: { type: String, enum: ["free", "job", "paid", "premium"], default: "free" }, // job = seulement le Pack Emploi ; premium = assistant de réponse AIDY
     // crédits du Pack Emploi : utilisables SEULEMENT pour une recherche d'emploi (jamais pour vendre)
     jobCredits: { type: Number, min: 0, default: 0 },
+    // min: 0 = jamais moins de 0 ; default: 5 = 5 crédits offerts à l'inscription
     credits: { type: Number, min: 0, default: 5 },              // prospects qu'il peut encore débloquer (5 offerts)
     tokenVersion: { type: Number, default: 0 }, // +1 à chaque nouveau mot de passe : déconnecte tous les appareils
     freeSearchUsed: { type: Boolean, default: false },           // essai gratuit : 1 seule recherche
@@ -56,7 +62,9 @@ const userSchema = new mongoose.Schema(
 );
 
 // ne jamais renvoyer passwordHash au client
+// toJSON = ce qui se passe quand on transforme un utilisateur en JSON pour l'envoyer au navigateur
 userSchema.set("toJSON", {
+  // ret = l'objet qui va être envoyé ; delete = on enlève un champ secret
   transform: (doc, ret) => {
     delete ret.passwordHash;
     delete ret.__v;
@@ -70,20 +78,25 @@ userSchema.set("toJSON", {
 });
 
 // le nom qui signe les messages : la signature de la fiche infos, sinon le nom du compte
+// ?. = « si ça existe » ; || = « sinon »
 export function senderNameOf(user) {
   return user?.sellerProfile?.signature || user?.name || "";
 }
 
 // une offre de recherche d'emploi (modèle « Je cherche un emploi »)
+// => = fonction fléchée (une petite fonction écrite en une ligne)
 export const isJobOffer = (offer) => offer?.serviceType === "job";
 
 // crédits utilisables pour cette offre : emploi = crédits emploi + crédits normaux ; vente = crédits normaux seulement
 export function creditsFor(user, offer) {
+  // un admin a des crédits illimités (Infinity = l'infini)
   if (user.role === "admin") return Infinity;
+  // condition ? A : B = « si la condition est vraie, A, sinon B »
   return isJobOffer(offer) ? (user.jobCredits || 0) + user.credits : user.credits;
 }
 
 // dépense n crédits pour cette offre (emploi : les crédits emploi d'abord)
+// ancienne façon de dépenser des crédits (gardée, mais remplacée par takeCredits plus bas)
 export function spendCredits(user, offer, n) {
   if (user.role === "admin") return;
   let left = n;
@@ -100,19 +113,27 @@ export function spendCredits(user, offer, n) {
 
 // retire jusqu'à n crédits pour cette offre (emploi : les crédits emploi d'abord) ; renvoie le nombre vraiment retiré
 export async function takeCredits(user, offer, n) {
+  // un admin ne paie pas
   if (user.role === "admin") return n;
+  // on récupère le model User (pour lire et écrire dans la base)
   const UserModel = mongoose.model("User");
+  // on essaie jusqu'à 5 fois (si quelqu'un dépense des crédits en même temps)
   for (let tries = 0; tries < 5; tries++) {
+    // on relit les crédits actuels dans la base
     const fresh = await UserModel.findById(user._id).select("credits jobCredits").lean();
     const job = isJobOffer(offer) ? Math.max(fresh?.jobCredits || 0, 0) : 0;
     const normal = Math.max(fresh?.credits || 0, 0);
+    // on ne peut pas prendre plus que ce qu'il a
     const take = Math.min(n, job + normal);
     if (take <= 0) return 0;
     const fromJob = Math.min(take, job);
     const fromNormal = take - fromJob;
+    // findOneAndUpdate = trouver ET modifier en une seule fois : la condition $gte (« plus grand ou égal ») garantit qu'il a assez de crédits
     const updated = await UserModel.findOneAndUpdate(
       { _id: user._id, credits: { $gte: fromNormal }, ...(fromJob > 0 && { jobCredits: { $gte: fromJob } }) },
+      // $inc = ajouter un nombre ; ici on ajoute un nombre négatif, donc on retire
       { $inc: { credits: -fromNormal, jobCredits: -fromJob } },
+      // returnDocument: "after" = renvoie l'utilisateur APRÈS la modification
       { returnDocument: "after" }
     );
     if (updated) {
@@ -127,8 +148,11 @@ export async function takeCredits(user, offer, n) {
 
 // rend n crédits là d'où ils viennent (crédits emploi pour une offre emploi, sinon crédits normaux)
 export async function giveBackCredits(user, offer, n = 1) {
+  // rien à rendre pour un admin ou si n vaut 0
   if (user.role === "admin" || n <= 0) return;
+  // on choisit le bon champ : crédits emploi ou crédits normaux
   const field = isJobOffer(offer) ? "jobCredits" : "credits";
+  // [field] = on utilise le texte de la variable comme nom du champ
   const updated = await mongoose.model("User").findByIdAndUpdate(user._id, { $inc: { [field]: n } }, { returnDocument: "after" });
   if (updated) {
     user.credits = updated.credits;
@@ -136,6 +160,7 @@ export async function giveBackCredits(user, offer, n = 1) {
   }
 }
 
+// vrai si l'utilisateur a le pack Premium (ou est admin)
 export const isPremium = (user) => user?.plan === "premium" || user?.role === "admin";
 
 // le model "User" lit et écrit dans la collection « users » (Mongoose met au pluriel et en minuscules)

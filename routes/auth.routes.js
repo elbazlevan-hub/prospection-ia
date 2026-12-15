@@ -15,19 +15,32 @@
 // ==========================================================================
 
 import { Router } from "express";
+// on importe les fonctions qui font le vrai travail (dans le controller)
 import { register, login, logout, me, forgotPassword, resetPassword } from "../controllers/auth.controller.js";
+// validate = le middleware qui vérifie les données avec Zod
 import { validate } from "../middlewares/validate.middleware.js";
+// auth = le middleware qui vérifie qu'on est connecté
 import { auth } from "../middlewares/auth.middleware.js";
+// les limiteurs = protection contre ceux qui essaient beaucoup de mots de passe
 import { authLimiter, loginEmailLimiter } from "../middlewares/rateLimit.middleware.js";
+// les règles (schémas Zod) de chaque formulaire
 import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from "../validations/auth.schema.js";
 
+// on crée le groupe d'adresses /api/auth
 const router = Router();
 
+// inscription : 1) limite d'essais 2) on vérifie les données 3) register crée le compte
 router.post("/register", authLimiter, validate(registerSchema), register);
+// connexion : limite par connexion internet + limite par email, puis on vérifie les données, puis login
 router.post("/login", authLimiter, loginEmailLimiter, validate(loginSchema), login);
+// déconnexion : supprime le cookie
 router.post("/logout", logout);
+// « qui suis-je ? » : il faut être connecté (auth), puis me renvoie l'utilisateur
 router.get("/me", auth, me); // protégée
+// mot de passe oublié : envoie un lien par email
 router.post("/forgot-password", authLimiter, validate(forgotPasswordSchema), forgotPassword); // lien par email
+// choisir un nouveau mot de passe avec le lien reçu
 router.post("/reset-password", authLimiter, validate(resetPasswordSchema), resetPassword);     // nouveau mot de passe
 
+// on exporte pour que routes/index.js puisse l'utiliser
 export default router;

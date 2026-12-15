@@ -12,17 +12,21 @@
 // MOTS À CONNAÎTRE : ObjectId + ref = lien vers un document d'une autre collection
 // ==========================================================================
 
+// mongoose = la librairie qui parle à MongoDB
 import mongoose from "mongoose";
 
+// la liste des critères (problèmes) vient de lib/scoring.js
 import { CRITERIA } from "../lib/scoring.js";
 
 // limite fixe : 60 commerces contactés par jour maximum, pour tous les utilisateurs
 export const DAILY_LIMIT = 60;
 
 // ce que l'utilisateur vend aux commerces + qui il veut cibler
+// on ré-exporte CRITERIA pour que d'autres fichiers le prennent ici
 export { CRITERIA };
 
 // principales devises (codes ISO 4217)
+// la liste des monnaies acceptées
 export const CURRENCIES = [
   "EUR", "USD", "GBP", "CHF", "CAD", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "INR", "KRW",
   "AED", "SAR", "QAR", "KWD", "ILS", "TRY", "EGP", "MAD", "TND", "DZD", "XOF", "XAF", "ZAR", "NGN", "KES",
@@ -30,8 +34,10 @@ export const CURRENCIES = [
   "THB", "MYR", "IDR", "PHP", "VND",
 ];
 
+// new mongoose.Schema({...}) = on décrit la forme d'une offre dans la base
 const offerSchema = new mongoose.Schema(
   {
+    // lien vers l'utilisateur qui a créé l'offre ; index = recherche plus rapide
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: "" },
@@ -52,17 +58,23 @@ const offerSchema = new mongoose.Schema(
     includeLandlines: { type: Boolean, default: false },                // montrer aussi les numéros fixes (pour appeler)
     lastSearchAt: Date, // dernière recherche Google (limite : 1 par minute)
   },
+  // timestamps: true = createdAt et updatedAt ajoutés tout seuls
   { timestamps: true }
 );
 
 // les villes de l'offre (nouvelles offres : targetCities, anciennes : targetCity)
 // "toutes les villes", "all", "כל"... = tout le pays (pas une vraie ville)
+// regex qui reconnaît les mots « toutes », « partout », « all »... (= tout le pays)
 const EVERYWHERE = /^(tou(t|te|tes|s)|partout|all|every|everywhere|whole|any|todas?|todos?|cualquier|כל)(?=\s|$)/i;
+// isEverywhere renvoie vrai si le texte veut dire « tout le pays »
 export const isEverywhere = (city) => EVERYWHERE.test(String(city || "").trim());
 
+// renvoie la liste des villes de l'offre
 export function citiesOf(offer) {
+  // ?. = « si ça existe » ; on prend targetCities, sinon l'ancienne targetCity, sinon une liste vide
   const cities = offer.targetCities?.length ? offer.targetCities : offer.targetCity ? [offer.targetCity] : [];
   return cities.filter((c) => !isEverywhere(c)); // vide = recherche dans tout le pays
 }
 
+// on crée le model "Offer" (collection « offers ») et on l'exporte
 export default mongoose.model("Offer", offerSchema);

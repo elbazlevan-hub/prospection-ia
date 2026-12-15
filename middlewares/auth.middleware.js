@@ -17,7 +17,9 @@
 // MOTS À CONNAÎTRE : JWT = badge signé qui prouve qui est connecté ; next() = passer au suivant ; 401 = pas connecté
 // ==========================================================================
 
+// jwt = la librairie qui crée et vérifie les tokens (badges de connexion)
 import jwt from "jsonwebtoken";
+// User = le modèle des utilisateurs (pour lire la base de données)
 import User from "../models/user.model.js";
 
 // le token JWT est lu dans le cookie "token" (posé au login)
@@ -25,12 +27,17 @@ import User from "../models/user.model.js";
 export async function auth(req, res, next) {
   // ?. = « si req.cookies existe » (évite une erreur s'il n'y a pas de cookies)
   const token = req.cookies?.token;
+  // pas de token = la personne n'est pas connectée
   if (!token) {
+    // 401 = « tu n'es pas connecté », et return arrête la fonction ici
     return res.status(401).json({ message: "Not logged in" });
   }
 
+  // payload = ce qu'il y a dans le token (l'id de l'utilisateur)
   let payload;
+  // try / catch = on essaie, et si ça plante on va dans catch au lieu de faire planter le serveur
   try {
+    // jwt.verify vérifie que le token a bien été signé avec NOTRE secret (JWT_SECRET du .env)
     payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] }); // une seule façon de signer acceptée
   } catch {
     // token faux, modifié ou expiré
@@ -39,11 +46,14 @@ export async function auth(req, res, next) {
 
   // le compte existe encore, et le token n'a pas été annulé par un changement de mot de passe
   // (tokenVersion augmente à chaque nouveau mot de passe : les anciens tokens, même volés, ne marchent plus)
+  // on cherche l'utilisateur dans MongoDB (seulement le champ tokenVersion, c'est plus rapide)
   const user = await User.findById(payload.userId).select("tokenVersion").lean();
+  // !user = le compte n'existe plus ; tv différent = le mot de passe a changé depuis ce token
   if (!user || (payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
     return res.status(401).json({ message: "Session expired. Please log in again." });
   }
 
+  // on garde l'id de l'utilisateur dans req : le controller pourra l'utiliser (req.userId)
   req.userId = payload.userId; // l'utilisateur connecté
   // tout est bon : on continue vers le controller
   next();

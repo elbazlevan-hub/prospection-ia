@@ -18,11 +18,17 @@
 
 // les « import » chargent des librairies (installées avec npm) ou nos propres fichiers
 import express from "express";
+// cookie-parser : sert à lire les cookies envoyés par le navigateur
 import cookieParser from "cookie-parser";
+// cors : décide quels sites ont le droit de parler à notre serveur
 import cors from "cors";
+// helmet : ajoute des protections de sécurité automatiques
 import helmet from "helmet";
+// connectDB : notre fonction qui se connecte à la base de données MongoDB
 import { connectDB } from "./lib/connect.js";
+// router : la liste de toutes nos adresses /api/...
 import router from "./routes/index.js";
+// notFound et errorHandler : nos fonctions qui gèrent les erreurs
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 
 // app = notre serveur web Express
@@ -35,9 +41,12 @@ if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 
 // autorise le front React à appeler l'API en envoyant le cookie
 // CLIENT_URL peut contenir plusieurs adresses séparées par des virgules (ex. localhost + le site en ligne)
+// on prend la liste des sites autorisés dans le .env et on enlève les espaces et le "/" à la fin
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173").split(",").map((u) => u.trim().replace(/\/$/, ""));
 app.use(helmet()); // règles de sécurité automatiques sur chaque réponse (en-têtes HTTP)
+// seuls les sites autorisés peuvent appeler l'API, et ils peuvent envoyer le cookie (credentials: true)
 app.use(cors({ origin: allowedOrigins, credentials: true }));
+// limit: "200kb" = on refuse les données trop grosses (protection)
 app.use(express.json({ limit: "200kb" }));   // lire le JSON du body
 app.use(cookieParser());   // lire req.cookies (le token JWT est dans un cookie)
 
@@ -50,6 +59,8 @@ app.use(errorHandler);
 
 // démarre le serveur : il attend les requêtes sur le port choisi
 app.listen(PORT, () => {
+  // petit message dans le terminal pour dire que le serveur marche
   console.log(`server is running on http://localhost:${PORT}`);
+  // une fois le serveur lancé, on se connecte à MongoDB
   connectDB();
 });

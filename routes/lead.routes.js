@@ -13,17 +13,25 @@
 // ==========================================================================
 
 import { Router } from "express";
+// auth = vérifie qu'on est connecté
 import { auth } from "../middlewares/auth.middleware.js";
+// validate = vérifie les données envoyées avec Zod
 import { validate } from "../middlewares/validate.middleware.js";
+// aiLimiter = pas plus de 60 appels à l'IA par heure
 import { aiLimiter } from "../middlewares/rateLimit.middleware.js";
+// les règles Zod des actions sur un prospect
 import { updateLeadSchema, contactLeadSchema, blockLeadSchema, replySchema, replySentSchema } from "../validations/lead.schema.js";
+// les fonctions du controller des prospects
 import { getLead, updateLead, contactLead, blockLead, unlockLead, replyToLead, replySent, reportBadPhone, searchLeads } from "../controllers/lead.controller.js";
+// la fonction qui fait écrire le message par l'IA
 import { regenerateLeadMessage } from "../controllers/message.controller.js";
 
+// on crée le groupe d'adresses /api/leads
 const router = Router();
 
 router.use(auth); // toutes les routes des prospects demandent d'être connecté
 
+// attention : "/search" est AVANT "/:id", sinon Express croirait que "search" est un id
 router.get("/search", searchLeads);                                    // ?q= : retrouver un commerce débloqué (nom, tél., email)
 router.get("/:id", getLead);                                          // prospect + message + liens d'envoi
 router.patch("/:id", validate(updateLeadSchema), updateLead);         // statut, notes, montant
@@ -35,4 +43,5 @@ router.post("/:id/bad-phone", reportBadPhone);                          // le nu
 router.post("/:id/reply", aiLimiter, validate(replySchema), replyToLead);         // Premium : AIDY classe la réponse et écrit la sienne
 router.post("/:id/reply/sent", validate(replySentSchema), replySent);  // la réponse a été envoyée
 
+// on exporte pour routes/index.js
 export default router;

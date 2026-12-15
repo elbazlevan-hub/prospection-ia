@@ -6,15 +6,23 @@
 // UTILISÉ PAR : routes/index.js (/api/packs).
 // ==========================================================================
 
+// Router = un petit groupe d'adresses
 import { Router } from "express";
+// auth = vérifie qu'on est connecté
 import { auth } from "../middlewares/auth.middleware.js";
+// les fonctions des packs de crédits
 import { getPacks, buyPack } from "../controllers/pack.controller.js";
 
+// on crée le groupe d'adresses /api/packs
 const router = Router();
 
+// toutes ces adresses demandent d'être connecté
 router.use(auth);
 
+// lire la liste des packs à vendre
 router.get("/", getPacks);
+// :id = le nom du pack (ex. premium)
 router.post("/:id/buy", buyPack); // paiement de démonstration
 
+// on exporte pour routes/index.js
 export default router;

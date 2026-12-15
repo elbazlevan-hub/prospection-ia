@@ -14,10 +14,15 @@
 // ==========================================================================
 
 import { Router } from "express";
+// auth = vérifie qu'on est connecté
 import { auth } from "../middlewares/auth.middleware.js";
+// validate = vérifie les données envoyées avec Zod
 import { validate } from "../middlewares/validate.middleware.js";
+// limiteurs : pas trop d'appels à l'IA ni de recherches Google par heure
 import { aiLimiter, searchLimiter } from "../middlewares/rateLimit.middleware.js";
+// les règles Zod des offres
 import { offerSchema, suggestOfferSchema, unlockSchema } from "../validations/offer.schema.js";
+// les fonctions du controller des offres (créer, lire, modifier, supprimer...)
 import {
   createOffer,
   getOffers,
@@ -28,11 +33,13 @@ import {
   suggest,
   unlockBest,
 } from "../controllers/offer.controller.js";
+// les fonctions des autres controllers utilisés par les offres
 import { searchBusinesses, getOfferLeads } from "../controllers/search.controller.js";
 import { analyzeLeads } from "../controllers/analyze.controller.js";
 import { generateOfferMessages } from "../controllers/message.controller.js";
 import { exportLeadsCsv } from "../controllers/export.controller.js";
 
+// on crée le groupe d'adresses /api/offers
 const router = Router();
 
 router.use(auth); // toutes les routes des offres demandent d'être connecté
@@ -41,10 +48,15 @@ router.use(auth); // toutes les routes des offres demandent d'être connecté
 router.get("/templates", getTemplates);                          // modèles d'offres par métier
 router.post("/suggest", aiLimiter, validate(suggestOfferSchema), suggest);  // AIDY remplit l'offre à partir d'un texte
 
+// créer une offre : on vérifie les données (Zod), puis createOffer l'enregistre
 router.post("/", validate(offerSchema), createOffer);
+// lire toutes mes offres
 router.get("/", getOffers);
+// lire UNE offre (:id = son identifiant dans l'adresse)
 router.get("/:id", getOfferById);
+// modifier une offre (PUT = on renvoie toute l'offre)
 router.put("/:id", validate(offerSchema), updateOffer);
+// supprimer une offre
 router.delete("/:id", deleteOffer);
 
 router.post("/:id/search", searchLimiter, searchBusinesses); // lance la recherche Google
@@ -54,4 +66,5 @@ router.get("/:id/export", exportLeadsCsv);   // fichier CSV / Excel des prospect
 router.get("/:id/leads", getOfferLeads);      // les prospects trouvés (triés par score, verrouillés masqués)
 router.post("/:id/unlock", validate(unlockSchema), unlockBest); // débloque les meilleurs (crédits) + messages AIDY
 
+// on exporte pour routes/index.js
 export default router;
