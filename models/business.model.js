@@ -15,8 +15,7 @@
 // mongoose = la librairie qui parle à MongoDB
 import mongoose from "mongoose";
 
-// un commerce trouvé sur Google Places (partagé entre toutes les offres)
-// new mongoose.Schema({...}) = on décrit la forme d'un commerce dans la base
+// un commerce trouvé sur Google Places. Il est enregistré UNE seule fois, et partagé par toutes les offres de tous les utilisateurs (on ne paie pas Google deux fois pour le même commerce)
 const businessSchema = new mongoose.Schema(
   {
     // l'identifiant du commerce chez Google ; unique = jamais deux fois le même commerce
@@ -30,11 +29,11 @@ const businessSchema = new mongoose.Schema(
     address: { type: String, trim: true },
     phone: { type: String, trim: true },        // portable seulement (pas de fixe), format international : +33 6..., +44 7...
     landline: { type: String, trim: true },     // numéro fixe (seulement pour appeler, si l'offre l'autorise)
-    // « numéro qui ne marche pas » : signalements des utilisateurs (1 par utilisateur)
-    // une liste de signalements : qui a signalé, quel numéro, quand ; _id: false = pas d'id pour chaque petit élément
+    // « le numéro ne marche pas » : la liste des signalements des utilisateurs (qui a signalé, quel numéro, quand)
+    // _id: false = Mongoose ne crée pas d'id pour chaque petit élément de la liste
     phoneReports: [{ userId: mongoose.Schema.Types.ObjectId, phone: String, at: Date, _id: false }],
     // [String] = une liste de textes
-    badPhones: [String],                        // numéros confirmés faux (2 signalements) : plus jamais proposés
+    badPhones: [String],                        // numéros confirmés faux (signalés par 3 utilisateurs payants différents) : plus jamais proposés
     photoCount: { type: Number, min: 0 },       // photos sur la fiche Google (Google en renvoie 10 max)
     hasHours: Boolean,                          // horaires renseignés sur la fiche Google
     website: { type: String, trim: true },
@@ -45,7 +44,6 @@ const businessSchema = new mongoose.Schema(
     reviewCount: { type: Number, min: 0 },     // nombre d'avis Google
     language: { type: String, lowercase: true },
     // résultat de l'analyse du site (rempli par POST /api/offers/:id/analyze)
-    // analysis = un sous-objet avec tous les résultats de la visite du site
     analysis: {
       hasWebsite: Boolean,      // a un vrai site (pas juste un réseau social)
       socialOnly: Boolean,      // seulement Facebook / Instagram / Linktree

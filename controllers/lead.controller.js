@@ -300,8 +300,7 @@ export async function updateLead(req, res) {
     }
   }
 
-  // historique des montants (visible : on sait quand et comment le montant a changé)
-  // le montant a changé : on l'ajoute à l'historique
+  // historique des montants : chaque fois que le montant change, on garde l'ancien avec sa date (on peut voir comment il a évolué)
   if (lead.dealValue !== undefined && lead.dealValue !== oldValue) {
     // push = ajouter à la fin de la liste
     lead.dealHistory.push({ value: lead.dealValue, at: now });
@@ -476,8 +475,8 @@ export async function replyToLead(req, res) {
   // on enregistre
   await lead.save();
 
-  // STOP : le commerce va dans la liste "ne plus contacter"
-  // let = variable qui peut changer ; false par défaut
+  // le commerce a répondu STOP : il va dans la liste « ne plus contacter » (on n'a plus le droit de lui écrire)
+  // blocked = vrai si on l'a bloqué (let = la valeur peut changer)
   let blocked = false;
   // le commerce a demandé d'arrêter
   if (result.label === "stop" && lead.businessId) {
@@ -634,7 +633,7 @@ export async function searchLeads(req, res) {
   // moins de 2 lettres : on renvoie une liste vide
   if (q.length < 2) return res.status(200).json([]);
 
-  // on protège les caractères spéciaux pour chercher le texte exact
+  // on « échappe » les caractères spéciaux (. * + ? etc.) : le texte tapé est cherché tel quel, il ne peut pas être utilisé comme une regex piégée
   const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); // le texte tapé est cherché tel quel (pas une regex)
   // or = la liste des champs où chercher (nom, email, Instagram)
   const or = [

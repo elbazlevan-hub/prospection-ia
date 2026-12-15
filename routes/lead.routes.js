@@ -34,12 +34,12 @@ router.use(auth); // toutes les routes des prospects demandent d'être connecté
 // attention : "/search" est AVANT "/:id", sinon Express croirait que "search" est un id
 router.get("/search", searchLeads);                                    // ?q= : retrouver un commerce débloqué (nom, tél., email)
 router.get("/:id", getLead);                                          // prospect + message + liens d'envoi
-router.patch("/:id", validate(updateLeadSchema), updateLead);         // statut, notes, montant
-router.post("/:id/contact", validate(contactLeadSchema), contactLead); // message ou relance envoyé
+router.patch("/:id", validate(updateLeadSchema), updateLead);         // PATCH = modifier seulement certains champs : statut, notes, montant
+router.post("/:id/contact", validate(contactLeadSchema), contactLead); // l'utilisateur a envoyé le message (ou la relance) : on note la date et on prévoit la relance suivante
 router.post("/:id/block", validate(blockLeadSchema), blockLead);       // ne plus jamais contacter
 router.post("/:id/message", aiLimiter, regenerateLeadMessage);                    // (ré)écrire le message IA
 router.post("/:id/unlock", unlockLead);                                // débloquer (1 crédit) + message AIDY
-router.post("/:id/bad-phone", reportBadPhone);                          // le numéro ne marche pas (crédit rendu sous conditions)
+router.post("/:id/bad-phone", reportBadPhone);                          // « le numéro ne marche pas » : le numéro est caché, et le crédit est rendu si les règles sont respectées
 router.post("/:id/reply", aiLimiter, validate(replySchema), replyToLead);         // Premium : AIDY classe la réponse et écrit la sienne
 router.post("/:id/reply/sent", validate(replySentSchema), replySent);  // la réponse a été envoyée
 

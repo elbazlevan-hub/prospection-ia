@@ -30,12 +30,11 @@ import { emailKeyOf, ipHashOf, FREE_TRIALS_PER_IP, TRIAL_WINDOW_DAYS } from "../
 // un jour en millisecondes : 24 h × 60 min × 60 s × 1000 ms
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
-// options du cookie : httpOnly = le JavaScript du navigateur ne peut pas lire le token
-// en ligne, si l'app et l'API sont sur 2 domaines différents : COOKIE_SAMESITE=none (https obligatoire)
-// vrai si on est en ligne (production), faux si on est sur ton PC
+// les options du cookie qui contient le token de connexion
+// isProd = vrai si le site est en ligne (production), faux si on travaille sur l'ordinateur
 const isProd = process.env.NODE_ENV === "production";
-// sameSite "lax" : protège contre les attaques CSRF (un autre site qui envoie des demandes à ta place)
-// secure : en production, le cookie part seulement en HTTPS
+// httpOnly: true = le JavaScript du navigateur ne peut PAS lire ce cookie (un script pirate ne peut pas voler le token) ; sameSite "lax" = le cookie n'est pas envoyé quand un AUTRE site fait une demande à notre place (protection CSRF)
+// secure = le cookie part seulement en HTTPS (connexion chiffrée) quand le site est en ligne ; COOKIE_SAMESITE=none sert si le site et l'API sont sur 2 domaines différents
 const cookieOptions = {
   httpOnly: true,
   sameSite: process.env.COOKIE_SAMESITE || "lax",
@@ -54,8 +53,7 @@ function sendToken(res, user, status, extra = {}) {
   res.status(status).json({ user, ...extra }); // toJSON enlève passwordHash
 }
 
-// a-t-il droit aux 5 crédits offerts ? (anti-abus : pas d'essai en boucle avec plein de comptes)
-// cherche si cette personne a déjà eu un essai gratuit
+// canGetFreeTrial = a-t-il droit aux 5 crédits offerts ? On refuse si la même boîte mail ou la même connexion internet a déjà eu l'essai (pour empêcher de créer plein de comptes gratuits)
 async function canGetFreeTrial(emailKey, trialIpHash) {
   // exists = « est-ce qu'il y a déjà un compte avec cette boîte mail ? »
   const sameMailbox = await User.exists({ emailKey });
@@ -90,13 +88,12 @@ export async function register(req, res) {
   const trialGiven = await canGetFreeTrial(emailKey, trialIpHash);
 
   // on ne garde JAMAIS le vrai mot de passe : seulement son empreinte (hash)
-  const passwordHash = await bcrypt.hash(password, 10); // 10 salt rounds
+  const passwordHash = await bcrypt.hash(password, 10); // 10 = le « coût » du hachage : bcrypt fait 2^10 tours de calcul, assez lent pour gêner un pirate qui essaie des millions de mots de passe
   // User.create = enregistrer le nouvel utilisateur dans MongoDB
   const user = await User.create({
     name, email, passwordHash, language, country,
     emailKey, trialIpHash, trialGiven,
-    // sans essai gratuit : 0 crédit et plus de recherche gratuite -> il peut quand même acheter un pack
-    // s'il n'a pas droit à l'essai : 0 crédit et pas de recherche gratuite
+    // s'il n'a pas droit à l'essai gratuit : 0 crédit et pas de recherche gratuite (il peut quand même acheter un pack)
     ...(trialGiven ? {} : { credits: 0, freeSearchUsed: true }),
   });
 
@@ -143,7 +140,7 @@ export async function me(req, res) {
 const RESET_MINUTES = 30;
 // hashToken = transforme un code en empreinte (sha256) : on ne garde jamais le vrai code
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
-// l'adresse du site React (pour construire le lien envoyé par email)
+// appUrl = l'adresse du site React, pour écrire le lien dans l'email. CLIENT_URL peut contenir plusieurs adresses : pop() prend la dernière (celle du site en ligne)
 const appUrl = () => (process.env.CLIENT_URL || "http://localhost:5173").split(",").pop().trim().replace(/\/$/, "");
 
 // le texte de l'email, en 3 langues
@@ -158,8 +155,8 @@ const RESET_MAIL = {
 export async function forgotPassword(req, res) {
   // on cherche le compte avec cet email
   const user = await User.findOne({ email: req.body.email.toLowerCase() });
-  // max 1 lien par minute pour le même compte
-  // vrai si on a déjà envoyé un lien il y a moins d'une minute
+  // on n'envoie pas plus d'un lien par minute pour le même compte (contre le spam d'emails)
+  // recentlySent = vrai si un lien a été envoyé il y a moins d'une minute
   const recentlySent = user?.resetTokenExpires && user.resetTokenExpires.getTime() - RESET_MINUTES * 60_000 > Date.now() - 60_000;
   if (user && !recentlySent) {
     // un code aléatoire très long (impossible à deviner)

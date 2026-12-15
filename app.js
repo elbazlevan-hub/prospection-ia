@@ -13,54 +13,54 @@
 //
 // UTILISÉ PAR : Rien : c'est le premier fichier exécuté.
 //
-// MOTS À CONNAÎTRE : middleware = fonction qui passe sur chaque requête avant le controller ; app.use() = ajouter un middleware ou des routes ; process.env = les variables du fichier .env
+// MOTS À CONNAÎTRE : middleware = une fonction qui s'exécute sur chaque requête AVANT d'arriver au controller ; app.use() = ajouter un middleware ou un groupe de routes au serveur ; process.env = les variables écrites dans le fichier .env
 // ==========================================================================
 
-// les « import » chargent des librairies (installées avec npm) ou nos propres fichiers
+// les « import » chargent des librairies installées avec npm, ou nos propres fichiers
 import express from "express";
-// cookie-parser : sert à lire les cookies envoyés par le navigateur
+// cookie-parser : lit les cookies envoyés par le navigateur et les met dans req.cookies (on en a besoin parce que le token de connexion est dans un cookie)
 import cookieParser from "cookie-parser";
-// cors : décide quels sites ont le droit de parler à notre serveur
+// cors : décide quels sites web ont le droit d'appeler notre serveur (sinon n'importe quel site pourrait utiliser notre API)
 import cors from "cors";
-// helmet : ajoute des protections de sécurité automatiques
+// helmet : ajoute automatiquement des en-têtes de sécurité à chaque réponse (ex. interdit d'afficher notre site dans une iframe d'un autre site)
 import helmet from "helmet";
 // connectDB : notre fonction qui se connecte à la base de données MongoDB
 import { connectDB } from "./lib/connect.js";
-// router : la liste de toutes nos adresses /api/...
+// router : toutes nos routes /api/... regroupées dans routes/index.js
 import router from "./routes/index.js";
-// notFound et errorHandler : nos fonctions qui gèrent les erreurs
+// notFound = répond 404 quand l'adresse n'existe pas ; errorHandler = attrape toutes les erreurs et renvoie un message propre
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 
-// app = notre serveur web Express
+// app = notre serveur web Express (c'est lui qui reçoit les requêtes et renvoie les réponses)
 const app = express();
-// le port du serveur : celui du .env, sinon 3000
+// le port du serveur : celui écrit dans .env, sinon 3000 par défaut
 const PORT = process.env.PORT || 3000;
 
-// en ligne (Render, Railway...) le serveur est derrière un proxy : req.ip = la vraie IP du visiteur (anti-abus)
+// en ligne (sur Render ou Railway), les requêtes passent d'abord par un serveur intermédiaire (proxy). « trust proxy » dit à Express de lire la vraie adresse IP du visiteur, sinon on verrait l'IP du proxy (on a besoin de la vraie IP pour limiter l'essai gratuit)
 if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 
-// autorise le front React à appeler l'API en envoyant le cookie
-// CLIENT_URL peut contenir plusieurs adresses séparées par des virgules (ex. localhost + le site en ligne)
-// on prend la liste des sites autorisés dans le .env et on enlève les espaces et le "/" à la fin
+// la liste des sites qui ont le droit d'appeler notre API (notre site React)
+// CLIENT_URL dans .env peut contenir plusieurs adresses séparées par des virgules (ex. le site en local + le site en ligne)
+// split(",") = on coupe aux virgules ; trim() = on enlève les espaces ; replace = on enlève le "/" à la fin de chaque adresse
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173").split(",").map((u) => u.trim().replace(/\/$/, ""));
-app.use(helmet()); // règles de sécurité automatiques sur chaque réponse (en-têtes HTTP)
-// seuls les sites autorisés peuvent appeler l'API, et ils peuvent envoyer le cookie (credentials: true)
+app.use(helmet()); // helmet() = ajoute les en-têtes de sécurité à chaque réponse
+// cors : seuls les sites de la liste peuvent appeler l'API ; credentials: true = ils ont le droit d'envoyer le cookie de connexion
 app.use(cors({ origin: allowedOrigins, credentials: true }));
-// limit: "200kb" = on refuse les données trop grosses (protection)
-app.use(express.json({ limit: "200kb" }));   // lire le JSON du body
-app.use(cookieParser());   // lire req.cookies (le token JWT est dans un cookie)
+// express.json = transforme le texte JSON envoyé par React en objet JavaScript (req.body) ; limit: "200kb" = on refuse les envois trop gros (protection contre les attaques qui envoient des données énormes)
+app.use(express.json({ limit: "200kb" }));   // lit le JSON du body
+app.use(cookieParser());   // remplit req.cookies (le token JWT est dans un cookie)
 
-// toutes les adresses /api/... sont gérées par routes/index.js
+// toutes les adresses qui commencent par /api sont envoyées vers routes/index.js
 app.use("/api", router);
 
-// route inconnue -> 404, puis gestion centrale des erreurs (toujours en dernier)
+// ces deux-là sont mis EN DERNIER : notFound répond 404 si aucune route n'a répondu, errorHandler gère toutes les erreurs
 app.use(notFound);
 app.use(errorHandler);
 
-// démarre le serveur : il attend les requêtes sur le port choisi
+// app.listen = démarre le serveur : il attend les requêtes sur le port choisi
 app.listen(PORT, () => {
-  // petit message dans le terminal pour dire que le serveur marche
+  // message dans le terminal pour montrer que le serveur est lancé
   console.log(`server is running on http://localhost:${PORT}`);
-  // une fois le serveur lancé, on se connecte à MongoDB
+  // une fois le serveur lancé, on se connecte à la base de données MongoDB (voir lib/connect.js)
   connectDB();
 });

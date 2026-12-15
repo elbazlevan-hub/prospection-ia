@@ -29,12 +29,12 @@ import { isMobile, landlineOf } from "../lib/phone.js";
 import { canContact, isLocked } from "../lib/locking.js";
 
 const CACHE_DAYS = 7;       // un commerce analysé il y a moins de 7 jours n'est pas ré-analysé
-// date de la dernière amélioration de l'analyse : les commerces analysés avant sont ré-analysés
-// (ex. 24/11 : Ontopo, Tabit et d'autres outils de réservation de table sont maintenant reconnus)
+// date de la dernière amélioration de l'analyse : un commerce analysé AVANT cette date est ré-analysé automatiquement, pour profiter des nouvelles détections
+// (ex. le 24/11 : AIDY reconnaît maintenant Ontopo, Tabit et d'autres outils de réservation de table)
 const ANALYZER_UPDATED = new Date("2026-11-24T00:00:00Z").getTime();
 const PARALLEL = 6;         // nombre de sites visités en même temps
 
-// exécute fn sur chaque élément, PARALLEL à la fois
+// runInParallel = traite une liste d'éléments, PARALLEL (6) à la fois au lieu d'un par un : visiter 60 sites prend ainsi 10 fois moins de temps
 // items = la liste à traiter ; fn = ce qu'on fait sur chaque élément
 async function runInParallel(items, fn) {
   // index = le numéro du prochain élément à traiter (partagé par tous les « ouvriers »)

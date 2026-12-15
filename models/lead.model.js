@@ -20,8 +20,7 @@ export const LEAD_STATUS = ["toContact", "contacted", "interested", "client", "r
 // la liste des façons de contacter un commerce
 export const CHANNELS = ["whatsapp", "sms", "email", "instagram", "phone", "other"];
 
-// le lien entre UNE offre et UN commerce : score, message IA et suivi
-// new mongoose.Schema({...}) = on décrit la forme d'un prospect dans la base
+// un prospect = le lien entre UNE offre d'un utilisateur et UN commerce. Il garde tout le suivi : score, message IA, statut, relances, réponses
 const leadSchema = new mongoose.Schema(
   {
     // lien vers l'utilisateur ; index: true = la recherche par utilisateur est plus rapide
@@ -56,7 +55,6 @@ const leadSchema = new mongoose.Schema(
     dealValue: { type: Number, min: 0 },                   // montant payé par le client
     dealHistory: [{ value: Number, at: Date, _id: false }], // chaque changement de montant, avec sa date
     // assistant de réponse (Premium) : la conversation avec le prospect
-    // replies = la liste des messages échangés avec le commerce
     replies: [
       {
         from: { type: String, enum: ["prospect", "me"] },
@@ -80,8 +78,8 @@ const leadSchema = new mongoose.Schema(
 
 // un commerce ne peut apparaître qu'une fois par offre
 leadSchema.index({ offerId: 1, businessId: 1 }, { unique: true });
-// pour le plan du jour : relances à faire et contacts du jour
-// index pour trouver vite les relances à faire
+// les index rendent les recherches plus rapides (comme l'index à la fin d'un livre)
+// celui-ci sert au plan du jour : trouver vite les relances à faire
 leadSchema.index({ userId: 1, status: 1, followUpAt: 1 });
 // index pour compter vite les messages envoyés aujourd'hui
 leadSchema.index({ userId: 1, lastContactAt: 1 });

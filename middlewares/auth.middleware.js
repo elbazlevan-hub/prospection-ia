@@ -22,7 +22,7 @@ import jwt from "jsonwebtoken";
 // User = le modèle des utilisateurs (pour lire la base de données)
 import User from "../models/user.model.js";
 
-// le token JWT est lu dans le cookie "token" (posé au login)
+// auth = le middleware qui protège les routes privées ; le token JWT est lu dans le cookie "token" (posé au moment du login)
 // req = la requête reçue, res = la réponse à envoyer, next = « passe au suivant »
 export async function auth(req, res, next) {
   // ?. = « si req.cookies existe » (évite une erreur s'il n'y a pas de cookies)
@@ -44,8 +44,8 @@ export async function auth(req, res, next) {
     return res.status(401).json({ message: "Invalid or expired token" });
   }
 
-  // le compte existe encore, et le token n'a pas été annulé par un changement de mot de passe
-  // (tokenVersion augmente à chaque nouveau mot de passe : les anciens tokens, même volés, ne marchent plus)
+  // on vérifie dans MongoDB que le compte existe encore et que le token n'a pas été annulé
+  // tokenVersion augmente à chaque changement de mot de passe : les anciens tokens (même volés) ne marchent plus
   // on cherche l'utilisateur dans MongoDB (seulement le champ tokenVersion, c'est plus rapide)
   const user = await User.findById(payload.userId).select("tokenVersion").lean();
   // !user = le compte n'existe plus ; tv différent = le mot de passe a changé depuis ce token

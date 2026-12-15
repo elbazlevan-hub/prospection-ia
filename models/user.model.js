@@ -7,7 +7,7 @@
 //   Champs importants : email (unique), passwordHash (jamais le vrai mot de passe), role (user/admin),
 //   plan (free/job/paid/premium), credits, jobCredits, sellerProfile (fiche infos).
 //   toJSON : avant d'envoyer un utilisateur au client, on supprime passwordHash et les champs secrets.
-//   creditsFor / spendCredits : combien de crédits il peut utiliser pour une offre, et les dépenser.
+//   creditsFor = combien de crédits il peut utiliser pour une offre ; takeCredits / giveBackCredits = retirer / rendre des crédits sans bug, même si plusieurs demandes arrivent en même temps.
 //
 // UTILISÉ PAR : auth.controller.js, et presque tous les controllers (User.findById(req.userId)).
 //
@@ -95,8 +95,7 @@ export function creditsFor(user, offer) {
   return isJobOffer(offer) ? (user.jobCredits || 0) + user.credits : user.credits;
 }
 
-// dépense n crédits pour cette offre (emploi : les crédits emploi d'abord)
-// ancienne façon de dépenser des crédits (gardée, mais remplacée par takeCredits plus bas)
+// spendCredits = ANCIENNE façon de dépenser des crédits, qui n'est plus utilisée (remplacée par takeCredits plus bas, qui est sûre)
 export function spendCredits(user, offer, n) {
   if (user.role === "admin") return;
   let left = n;
@@ -117,18 +116,21 @@ export async function takeCredits(user, offer, n) {
   if (user.role === "admin") return n;
   // on récupère le model User (pour lire et écrire dans la base)
   const UserModel = mongoose.model("User");
-  // on essaie jusqu'à 5 fois (si quelqu'un dépense des crédits en même temps)
+  // on essaie jusqu'à 5 fois : si un autre clic a dépensé des crédits au même moment, la condition échoue et on recommence avec les bons chiffres
   for (let tries = 0; tries < 5; tries++) {
     // on relit les crédits actuels dans la base
     const fresh = await UserModel.findById(user._id).select("credits jobCredits").lean();
+    // job = les crédits emploi utilisables (seulement pour une offre emploi) ; Math.max(..., 0) = jamais négatif
     const job = isJobOffer(offer) ? Math.max(fresh?.jobCredits || 0, 0) : 0;
+    // normal = les crédits normaux
     const normal = Math.max(fresh?.credits || 0, 0);
     // on ne peut pas prendre plus que ce qu'il a
     const take = Math.min(n, job + normal);
     if (take <= 0) return 0;
+    // on prend d'abord dans les crédits emploi, puis le reste dans les crédits normaux
     const fromJob = Math.min(take, job);
     const fromNormal = take - fromJob;
-    // findOneAndUpdate = trouver ET modifier en une seule fois : la condition $gte (« plus grand ou égal ») garantit qu'il a assez de crédits
+    // findOneAndUpdate = chercher ET modifier en UNE seule opération. La condition $gte (« plus grand ou égal ») fait que MongoDB ne retire les crédits QUE s'il en reste assez : impossible de passer sous 0
     const updated = await UserModel.findOneAndUpdate(
       { _id: user._id, credits: { $gte: fromNormal }, ...(fromJob > 0 && { jobCredits: { $gte: fromJob } }) },
       // $inc = ajouter un nombre ; ici on ajoute un nombre négatif, donc on retire

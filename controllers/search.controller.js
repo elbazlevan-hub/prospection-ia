@@ -63,7 +63,7 @@ export async function searchBusinesses(req, res) {
     return res.status(429).json({ message: "Please wait 1 minute between two searches" });
   }
 
-  // essai gratuit : 1 seule recherche, 1 ville et 1 catégorie
+  // on récupère l'utilisateur pour connaître sa formule (gratuite, emploi, payante)
   const user = await User.findById(req.userId);
   // Pack Emploi seul : recherches illimitées, mais seulement pour une offre « Je cherche un emploi »
   if (user.plan === "job" && user.role !== "admin" && offer.serviceType !== "job") {
@@ -72,7 +72,7 @@ export async function searchBusinesses(req, res) {
   // trial = vrai si c'est un compte gratuit (essai)
   const trial = user.plan === "free" && user.role !== "admin";
   if (trial) {
-    // on « réserve » la recherche gratuite de façon atomique : 2 demandes en même temps = 1 seule recherche gratuite
+    // on « réserve » la recherche gratuite en UNE opération MongoDB : si 2 demandes arrivent en même temps, une seule réussit (pas 2 recherches gratuites)
     // updateOne avec condition : on met freeSearchUsed à vrai SEULEMENT s'il était encore faux
     const claimed = await User.updateOne({ _id: user._id, freeSearchUsed: { $ne: true } }, { $set: { freeSearchUsed: true } });
     // modifiedCount = combien de documents ont été modifiés ; 0 = l'essai gratuit était déjà utilisé
@@ -80,7 +80,7 @@ export async function searchBusinesses(req, res) {
       return res.status(402).json({ message: "Free trial: you already used your free search. Buy a pack to search again." });
     }
   }
-  // la recherche gratuite est rendue si la recherche échoue ou ne trouve rien
+  // releaseTrial = rend la recherche gratuite (on l'appelle si Google plante ou ne trouve rien : l'utilisateur ne perd pas son essai pour rien)
   const releaseTrial = () => (trial ? User.updateOne({ _id: user._id }, { $set: { freeSearchUsed: false } }) : null);
 
   // 1) une recherche Google par ville et par catégorie (ex. "barber London", "nail salon Manchester")
@@ -122,8 +122,8 @@ export async function searchBusinesses(req, res) {
   }
 
   } catch (err) {
-    // throw = on relance l'erreur : error.middleware.js va répondre au navigateur
-    await releaseTrial(); // Google en panne : la recherche gratuite n'est pas perdue
+    // Google a planté : on rend la recherche gratuite, puis throw relance l'erreur pour que error.middleware.js réponde au navigateur
+    await releaseTrial(); // rend la recherche gratuite
     throw err;
   }
 
@@ -133,7 +133,7 @@ export async function searchBusinesses(req, res) {
   offer.lastSearchAt = new Date();
   // save = on enregistre l'offre modifiée dans MongoDB
   await offer.save();
-  // la recherche gratuite n'est "consommée" que si elle a trouvé des commerces
+  // aucun commerce trouvé : on rend la recherche gratuite (elle ne compte que si elle a trouvé quelque chose)
   if (list.length === 0) await releaseTrial();
 
   if (list.length === 0) {

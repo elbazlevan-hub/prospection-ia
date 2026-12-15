@@ -12,8 +12,7 @@
 // mongoose = la librairie qui parle à MongoDB
 import mongoose from "mongoose";
 
-// un achat de pack (historique des paiements)
-// new mongoose.Schema({...}) = on décrit la forme d'un achat dans la base
+// un achat de pack (l'historique des paiements de chaque utilisateur)
 const purchaseSchema = new mongoose.Schema(
   {
     // lien vers l'utilisateur qui a acheté

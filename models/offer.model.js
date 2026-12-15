@@ -21,12 +21,10 @@ import { CRITERIA } from "../lib/scoring.js";
 // limite fixe : 60 commerces contactés par jour maximum, pour tous les utilisateurs
 export const DAILY_LIMIT = 60;
 
-// ce que l'utilisateur vend aux commerces + qui il veut cibler
-// on ré-exporte CRITERIA pour que d'autres fichiers le prennent ici
+// on ré-exporte CRITERIA (la liste des problèmes) pour que les autres fichiers puissent l'importer d'ici
 export { CRITERIA };
 
-// principales devises (codes ISO 4217)
-// la liste des monnaies acceptées
+// CURRENCIES = la liste des monnaies acceptées pour le prix d'une offre (codes officiels ISO 4217 : EUR, USD...)
 export const CURRENCIES = [
   "EUR", "USD", "GBP", "CHF", "CAD", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "INR", "KRW",
   "AED", "SAR", "QAR", "KWD", "ILS", "TRY", "EGP", "MAD", "TND", "DZD", "XOF", "XAF", "ZAR", "NGN", "KES",
@@ -34,7 +32,7 @@ export const CURRENCIES = [
   "THB", "MYR", "IDR", "PHP", "VND",
 ];
 
-// new mongoose.Schema({...}) = on décrit la forme d'une offre dans la base
+// new mongoose.Schema({...}) = on décrit la forme d'une offre dans la base : ce que l'utilisateur vend et à qui
 const offerSchema = new mongoose.Schema(
   {
     // lien vers l'utilisateur qui a créé l'offre ; index = recherche plus rapide
@@ -62,9 +60,9 @@ const offerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// les villes de l'offre (nouvelles offres : targetCities, anciennes : targetCity)
-// "toutes les villes", "all", "כל"... = tout le pays (pas une vraie ville)
-// regex qui reconnaît les mots « toutes », « partout », « all »... (= tout le pays)
+// citiesOf : les villes de l'offre (les nouvelles offres ont targetCities, les anciennes avaient une seule targetCity)
+// une « ville » qui veut dire « partout » (« toutes les villes », « all »...) n'est pas une vraie ville : elle veut dire « tout le pays »
+// EVERYWHERE = une regex (un motif de texte) qui reconnaît ces mots
 const EVERYWHERE = /^(tou(t|te|tes|s)|partout|all|every|everywhere|whole|any|todas?|todos?|cualquier|כל)(?=\s|$)/i;
 // isEverywhere renvoie vrai si le texte veut dire « tout le pays »
 export const isEverywhere = (city) => EVERYWHERE.test(String(city || "").trim());

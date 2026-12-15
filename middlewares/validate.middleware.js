@@ -12,13 +12,12 @@
 // MOTS À CONNAÎTRE : fonction qui renvoie une fonction = « factory » ; parse = vérifier + nettoyer
 // ==========================================================================
 
-// vérifie req.body avec un schéma Zod ; si erreur -> le error middleware renvoie 400
-// validate(schema) fabrique un middleware pour ce schéma précis
-// si schema.parse trouve une erreur, il la lance : Express l'envoie à error.middleware.js (réponse 400)
-// une fonction qui renvoie une fonction : validate(schema) renvoie le vrai middleware (req, res, next)
+// validate(schema) = une fonction qui FABRIQUE un middleware pour un schéma précis (ex. validate(loginSchema))
+// schema.parse vérifie req.body : si une règle n'est pas respectée, Zod lance une erreur,
+// et Express l'envoie automatiquement à error.middleware.js, qui répond 400 avec le détail des champs faux
 export const validate = (schema) => (req, res, next) => {
   // ?? {} = si le body est vide, on prend un objet vide
-  req.body = schema.parse(req.body ?? {}); // garde seulement les champs connus du schéma
+  req.body = schema.parse(req.body ?? {}); // parse garde seulement les champs prévus dans le schéma (un champ en plus, comme "role: admin", est supprimé)
   // les données sont bonnes : on passe au suivant
   next();
 };

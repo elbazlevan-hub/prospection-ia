@@ -35,31 +35,27 @@ export function errorHandler(err, req, res, next) {
       errors: err.issues.map((i) => ({ field: i.path.join("."), message: i.message })),
     });
   }
-  // JSON mal formé dans Postman
-  // le body envoyé n'est pas du JSON valide
+  // le body envoyé n'est pas du JSON valide (par exemple une virgule en trop dans Postman) -> 400
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ message: "Invalid JSON body" });
   }
-  // validation Mongoose / ObjectId invalide
-  // ValidationError = une règle du modèle Mongoose pas respectée ; CastError = un id au mauvais format
+  // ValidationError = une règle du modèle Mongoose n'est pas respectée ; CastError = un id au mauvais format -> 400
   if (err.name === "ValidationError" || err.name === "CastError") {
     return res.status(400).json({ message: err.message });
   }
-  // valeur déjà existante (index unique : email, googlePlaceId...)
-  // 11000 = le code MongoDB quand on essaie de créer quelque chose qui existe déjà
+  // 11000 = le code d'erreur de MongoDB quand on crée quelque chose qui existe déjà (ex. un email déjà inscrit, car l'email est « unique »)
   if (err.code === 11000) {
     // 409 = « conflit, ça existe déjà »
     return res.status(409).json({ message: "Already exists", fields: Object.keys(err.keyValue || {}) });
   }
 
-  // erreur avec un code choisi par nous (ex. Google Places)
-  // certaines de nos erreurs ont déjà un code (ex. 402, 429) : on le garde
+  // certaines de nos erreurs ont déjà un code choisi par nous (ex. 402 = il faut payer, 502 = Google ne répond pas) : on le garde
   if (err.status) {
     return res.status(err.status).json({ message: err.message });
   }
 
-  // toute autre erreur : on l'affiche dans le terminal pour nous
-  console.error(err); // pas de stack trace envoyée au client
+  // toute autre erreur = un bug imprévu : on l'affiche dans le terminal pour nous (pour pouvoir la corriger)
+  console.error(err); // le détail technique reste dans le terminal, il n'est jamais envoyé au visiteur (sécurité)
   // 500 = « erreur du serveur » ; on ne donne aucun détail technique au visiteur
   res.status(500).json({ message: "Internal server error" });
 }

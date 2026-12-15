@@ -27,8 +27,7 @@ import { unlockLeads, withLinks } from "./lead.controller.js";
 // canContact = vérifie qu'un commerce a au moins un moyen de contact
 import { canContact } from "../lib/locking.js";
 
-// ID invalide -> 400 (sinon CastError)
-// un id MongoDB a un format précis (24 caractères) : on vérifie avant de chercher
+// checkId = vérifie qu'un id a le bon format MongoDB (24 caractères) AVANT de chercher : sinon Mongoose plante avec une CastError ; ici on répond 400 proprement
 function checkId(id, res) {
   // isValidObjectId = vérifie que l'id a le bon format
   if (!mongoose.isValidObjectId(id)) {
@@ -42,16 +41,15 @@ function checkId(id, res) {
 
 // POST /api/offers
 export async function createOffer(req, res) {
-  // Pack Emploi seul : on ne peut créer que des recherches d'emploi
-  // on cherche l'utilisateur connecté (req.userId vient du middleware auth)
+  // un compte qui a seulement le Pack Emploi ne peut créer que des recherches d'emploi (ses crédits ne servent pas à vendre)
+  // on cherche l'utilisateur connecté (req.userId a été mis par le middleware auth)
   const user = await User.findById(req.userId);
-  // un compte « Pack Emploi » ne peut pas créer une offre de vente
   if (user.plan === "job" && user.role !== "admin" && !isJobOffer(req.body)) {
     // 403 = « interdit »
     return res.status(403).json({ message: "The Job pack is only for job searches: choose the “I'm looking for a job” template" });
   }
-  // userId vient du TOKEN, jamais du body
-  // ...req.body = on copie tous les champs envoyés (déjà vérifiés par Zod), puis on ajoute userId
+  // SÉCURITÉ : userId vient du TOKEN (req.userId), jamais du body : personne ne peut créer une offre au nom d'un autre
+  // ...req.body = on copie tous les champs envoyés (déjà vérifiés par Zod), puis on ajoute userId à la fin (il écrase un éventuel faux userId)
   // Offer.create = enregistrer un nouveau document dans la collection offers
   const offer = await Offer.create({ ...req.body, userId: req.userId });
   // 201 = « créé avec succès »
@@ -98,7 +96,7 @@ export async function getOfferById(req, res) {
   const leadsByStatus = Object.fromEntries(stats.map((s) => [s._id, s.count]));
   // countDocuments = compter ; ici les prospects encore verrouillés
   const lockedLeads = await Lead.countDocuments({ offerId: offer._id, unlocked: false });
-  // commerces analysés sans aucun problème lié à l'offre (cachés dans la liste)
+  // les commerces analysés qui n'ont AUCUN problème recherché par l'offre (score 0) : ils sont cachés dans la liste, on dit juste combien il y en a
   // populate = remplace l'id du commerce par le commerce (seulement le champ analyzedAt)
   const zero = await Lead.find({ offerId: offer._id, score: 0 }).populate("businessId", "analyzedAt");
   // on compte ceux qui ont été analysés
@@ -112,9 +110,8 @@ export async function getOfferById(req, res) {
 export async function updateOffer(req, res) {
   if (!checkId(req.params.id, res)) return;
 
-  // une recherche d'emploi reste une recherche d'emploi (et une vente reste une vente) :
-  // sinon les crédits emploi pourraient servir à vendre
-  // on cherche l'offre actuelle (qui m'appartient)
+  // une recherche d'emploi doit rester une recherche d'emploi (et une vente une vente),
+  // sinon quelqu'un pourrait créer une offre emploi, la changer en vente, et utiliser ses crédits emploi pour vendre
   const current = await Offer.findOne({ _id: req.params.id, userId: req.userId });
   if (!current) return res.status(404).json({ message: "Offer not found" });
   // !== = « différent de »

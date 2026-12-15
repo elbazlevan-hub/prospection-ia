@@ -14,9 +14,8 @@
 // mongoose = la librairie qui parle à MongoDB
 import mongoose from "mongoose";
 
-// commerces à ne plus JAMAIS contacter (ils ont dit "stop" ou "non merci")
-// propre à chaque utilisateur ; vérifié à chaque recherche et avant chaque envoi
-// new mongoose.Schema({...}) = on décrit la forme d'un document de la collection
+// les commerces à ne plus JAMAIS contacter (ils ont dit « stop » ou « non merci »)
+// chaque utilisateur a sa propre liste ; on la vérifie à chaque recherche et avant chaque envoi
 const blocklistSchema = new mongoose.Schema(
   {
     // ObjectId + ref: "User" = un lien vers un utilisateur ; required: true = obligatoire
@@ -41,7 +40,7 @@ blocklistSchema.index({ userId: 1, googlePlaceId: 1 }, { unique: true });
 // on crée le model "Blocklist" (collection « blocklists ») et on l'exporte
 export default mongoose.model("Blocklist", blocklistSchema);
 
-// les commerces bloqués d'un utilisateur, pour filtrer vite
+// blockedSetOf = prépare la liste bloquée d'un utilisateur sous une forme très rapide à vérifier (un Set)
 export async function blockedSetOf(userId) {
   // find({ userId }) = tous les commerces bloqués de cet utilisateur ; lean() = des objets simples, plus rapides
   const list = await mongoose.model("Blocklist").find({ userId }).lean();

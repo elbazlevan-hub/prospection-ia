@@ -11,8 +11,7 @@
 // mongoose = la librairie qui parle à MongoDB
 import mongoose from "mongoose";
 
-// traduction de l'interface dans une langue (faite une fois par l'IA, puis gardée)
-// new mongoose.Schema({...}) = on décrit la forme d'une traduction dans la base
+// une traduction de toute l'app dans une langue : faite UNE fois par l'IA, puis gardée en base (on ne repaie pas l'IA à chaque visite)
 const translationSchema = new mongoose.Schema(
   {
     lang: { type: String, required: true },   // code de langue : de, he, ar, pt-BR...

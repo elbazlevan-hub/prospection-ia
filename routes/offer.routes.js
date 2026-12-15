@@ -18,7 +18,7 @@ import { Router } from "express";
 import { auth } from "../middlewares/auth.middleware.js";
 // validate = vérifie les données envoyées avec Zod
 import { validate } from "../middlewares/validate.middleware.js";
-// limiteurs : pas trop d'appels à l'IA ni de recherches Google par heure
+// aiLimiter = 60 appels à l'IA par heure maximum ; searchLimiter = 20 recherches par heure (chaque appel à l'IA ou à Google nous coûte de l'argent)
 import { aiLimiter, searchLimiter } from "../middlewares/rateLimit.middleware.js";
 // les règles Zod des offres
 import { offerSchema, suggestOfferSchema, unlockSchema } from "../validations/offer.schema.js";
@@ -42,9 +42,9 @@ import { exportLeadsCsv } from "../controllers/export.controller.js";
 // on crée le groupe d'adresses /api/offers
 const router = Router();
 
-router.use(auth); // toutes les routes des offres demandent d'être connecté
+router.use(auth); // auth s'applique à TOUTES les routes en dessous : il faut être connecté
 
-// avant "/:id" : sinon "templates" serait pris pour un id
+// "/templates" doit être écrit AVANT "/:id" : sinon Express croirait que le mot « templates » est un id d'offre
 router.get("/templates", getTemplates);                          // modèles d'offres par métier
 router.post("/suggest", aiLimiter, validate(suggestOfferSchema), suggest);  // AIDY remplit l'offre à partir d'un texte
 
@@ -59,6 +59,7 @@ router.put("/:id", validate(offerSchema), updateOffer);
 // supprimer une offre
 router.delete("/:id", deleteOffer);
 
+// les actions sur une offre (:id = l'id de l'offre, lu avec req.params.id)
 router.post("/:id/search", searchLimiter, searchBusinesses); // lance la recherche Google
 router.post("/:id/analyze", searchLimiter, analyzeLeads);    // analyse les sites + calcule les scores
 router.post("/:id/messages", aiLimiter, generateOfferMessages); // messages IA pour les meilleurs prospects

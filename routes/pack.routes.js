@@ -22,7 +22,7 @@ router.use(auth);
 // lire la liste des packs à vendre
 router.get("/", getPacks);
 // :id = le nom du pack (ex. premium)
-router.post("/:id/buy", buyPack); // paiement de démonstration
+router.post("/:id/buy", buyPack); // acheter un pack. Pour l'instant c'est un paiement de démonstration (aucun vrai argent), bloqué quand le site est en ligne
 
 // on exporte pour routes/index.js
 export default router;

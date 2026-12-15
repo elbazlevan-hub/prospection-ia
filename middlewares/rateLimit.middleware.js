@@ -1,12 +1,16 @@
 // ==========================================================================
 // FICHIER : middlewares/rateLimit.middleware.js
 //
-// À QUOI IL SERT : La protection contre le brute force : 10 essais maximum en 15 minutes sur la connexion et l'inscription.
+// À QUOI IL SERT : limiter le nombre de demandes, pour bloquer les robots et protéger nos factures (IA, Google).
 //
-// COMMENT ÇA MARCHE :
-//   Après 10 essais, le serveur répond 429 « Too many attempts ».
+// COMMENT ÇA MARCHE : 4 limiteurs différents
+//   authLimiter : 10 essais en 15 minutes par adresse IP (connexion, inscription, mot de passe oublié).
+//   loginEmailLimiter : 5 mots de passe faux en 15 minutes pour un même email.
+//   aiLimiter : 60 appels à l'IA par heure et par utilisateur.
+//   searchLimiter : 20 recherches Google par heure et par utilisateur.
+//   Quand la limite est atteinte, le serveur répond 429 « Too many ... » et la requête n'arrive pas au controller.
 //
-// UTILISÉ PAR : routes/auth.routes.js.
+// UTILISÉ PAR : routes/auth.routes.js, offer.routes.js, lead.routes.js, i18n.routes.js.
 //
 // MOTS À CONNAÎTRE : brute force = essayer des milliers de mots de passe ; 429 = trop de requêtes
 // ==========================================================================
@@ -21,8 +25,9 @@ export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   // limit = le nombre maximum de demandes pendant cette durée
   limit: 10,
-  // standardHeaders : le serveur dit au navigateur combien d'essais il reste
+  // standardHeaders : le serveur indique dans sa réponse combien d'essais il reste (en-têtes RateLimit standard)
   standardHeaders: "draft-7",
+  // legacyHeaders: false = on n'envoie pas les anciens en-têtes (inutiles)
   legacyHeaders: false,
   // le message envoyé quand on est bloqué (code 429 = trop de demandes)
   message: { message: "Too many attempts. Try again in 15 minutes." },

@@ -21,7 +21,7 @@ import { register, login, logout, me, forgotPassword, resetPassword } from "../c
 import { validate } from "../middlewares/validate.middleware.js";
 // auth = le middleware qui vérifie qu'on est connecté
 import { auth } from "../middlewares/auth.middleware.js";
-// les limiteurs = protection contre ceux qui essaient beaucoup de mots de passe
+// authLimiter et loginEmailLimiter = limites d'essais : au-delà de quelques tentatives, le serveur répond 429 (empêche un robot d'essayer des milliers de mots de passe)
 import { authLimiter, loginEmailLimiter } from "../middlewares/rateLimit.middleware.js";
 // les règles (schémas Zod) de chaque formulaire
 import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from "../validations/auth.schema.js";
@@ -29,17 +29,17 @@ import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema 
 // on crée le groupe d'adresses /api/auth
 const router = Router();
 
-// inscription : 1) limite d'essais 2) on vérifie les données 3) register crée le compte
+// inscription : 1) authLimiter compte les essais 2) validate vérifie les champs avec Zod 3) register crée le compte
 router.post("/register", authLimiter, validate(registerSchema), register);
-// connexion : limite par connexion internet + limite par email, puis on vérifie les données, puis login
+// connexion : authLimiter limite par adresse IP, loginEmailLimiter limite par email (un robot ne peut pas changer d'IP pour attaquer le même compte), puis validate, puis login
 router.post("/login", authLimiter, loginEmailLimiter, validate(loginSchema), login);
-// déconnexion : supprime le cookie
+// déconnexion : login n'est pas nécessaire, on supprime juste le cookie
 router.post("/logout", logout);
-// « qui suis-je ? » : il faut être connecté (auth), puis me renvoie l'utilisateur
+// « qui suis-je ? » : auth vérifie le token ; si c'est bon, me renvoie l'utilisateur connecté (React l'appelle au démarrage)
 router.get("/me", auth, me); // protégée
-// mot de passe oublié : envoie un lien par email
+// mot de passe oublié : envoie un email avec un lien secret pour choisir un nouveau mot de passe
 router.post("/forgot-password", authLimiter, validate(forgotPasswordSchema), forgotPassword); // lien par email
-// choisir un nouveau mot de passe avec le lien reçu
+// nouveau mot de passe : on reçoit le lien secret (token) + le nouveau mot de passe
 router.post("/reset-password", authLimiter, validate(resetPasswordSchema), resetPassword);     // nouveau mot de passe
 
 // on exporte pour que routes/index.js puisse l'utiliser
